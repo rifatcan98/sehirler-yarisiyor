@@ -351,20 +351,35 @@ export class GameEngine extends EventEmitter {
         return b.giftsSent - a.giftsSent;
       })
       .slice(0, limit)
-      .map((builder, idx) => ({
-        rank: idx + 1,
-        userId: builder.userId,
-        username: builder.username,
-        nickname: builder.nickname,
-        avatarUrl: builder.avatarUrl,
-        cityCode: builder.cityCode,
-        cityName: builder.cityName,
-        housesBuilt: builder.housesBuilt,
-        coinsSpent: builder.coinsSpent,
-        giftsSent: builder.giftsSent,
-        combo: builder.combo,
-        bestCombo: builder.bestCombo
-      }));
+      .map((builder, idx) => {
+        let citiesCount = 0;
+        let currentCityHouses = 0;
+        for (const [code, map] of this.cityBuilders.entries()) {
+          const entry = map.get(builder.userId);
+          if (entry && entry.houses > 0) {
+            citiesCount += 1;
+            if (code === builder.cityCode) {
+              currentCityHouses = entry.houses;
+            }
+          }
+        }
+        return {
+          rank: idx + 1,
+          userId: builder.userId,
+          username: builder.username,
+          nickname: builder.nickname,
+          avatarUrl: builder.avatarUrl,
+          cityCode: builder.cityCode,
+          cityName: builder.cityName,
+          currentCityHouses,
+          citiesCount: Math.max(1, citiesCount),
+          housesBuilt: builder.housesBuilt,
+          coinsSpent: builder.coinsSpent,
+          giftsSent: builder.giftsSent,
+          combo: builder.combo,
+          bestCombo: builder.bestCombo
+        };
+      });
   }
 
   getCloseRace(topCities = null) {

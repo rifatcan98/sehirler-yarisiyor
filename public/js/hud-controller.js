@@ -215,7 +215,7 @@ export class HudController {
 
   updateStats(stats, round) {
     if (this.el.statRound && round != null) {
-      this.el.statRound.textContent = `Tur #${formatNum(round)}`;
+      this.el.statRound.textContent = `#${formatNum(round)}`;
     }
     if (!stats) return;
     if (this.el.statTotalHouses) {
@@ -313,7 +313,13 @@ export class HudController {
         const badgeClass = rank <= 3 ? ` rank-badge--${rank}` : "";
         const displayName = builder.nickname || builder.username || "Oyuncu";
         const houses = Number(builder.housesBuilt ?? builder.houses ?? 0);
-        const cityName = builder.cityName || "";
+        const cityName = builder.cityName || "Türkiye";
+        const citiesCount = Number(builder.citiesCount || 1);
+        const currentCityHouses = Number(builder.currentCityHouses || 0);
+        const cityLabel =
+          citiesCount > 1
+            ? `${escapeHtml(cityName)} (${formatNum(currentCityHouses)}) · ${citiesCount} şehir`
+            : escapeHtml(cityName);
 
         return `
           <li class="leaderboard-row builder-row${rankClass}">
@@ -321,8 +327,8 @@ export class HudController {
             <div class="city-info">
               <div class="city-name">@${escapeHtml(displayName)}</div>
               <div class="city-meta">
-                <span>${escapeHtml(cityName || "Türkiye")}</span>
-                ${builder.giftsCount ? `<span class="tabular-num">• ${formatNum(builder.giftsCount)} hediye</span>` : ""}
+                <span>${cityLabel}</span>
+                ${builder.giftsSent ? `<span class="tabular-num">• ${formatNum(builder.giftsSent)} hediye</span>` : ""}
               </div>
             </div>
             <div class="city-score tabular-num">${formatNum(houses)} Ev</div>
