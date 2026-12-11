@@ -193,7 +193,18 @@ export class DemoSimulator extends EventEmitter {
   }
 
   _spawnComment() {
-    const username = pickRandom(TURKISH_USERNAMES);
+    const unjoined = TURKISH_USERNAMES.filter((u) => !this.joinedUsers.has(u));
+    let username;
+    if (unjoined.length > 0) {
+      username = pickRandom(unjoined);
+    } else if (Math.random() < 0.85) {
+      // Spawn a fresh numbered Turkish viewer instead of constantly switching existing builders' cities
+      const base = pickRandom(TURKISH_USERNAMES);
+      username = `${base}_${10 + Math.floor(Math.random() * 89)}`;
+    } else {
+      username = pickRandom(Array.from(this.joinedUsers));
+    }
+
     const useAll81 = Math.random() < 0.35;
     const text = useAll81
       ? pickRandom(TURKEY_CITIES).name
