@@ -1,0 +1,39 @@
+name: Auto Merge
+
+on:
+  workflow_run:
+    workflows:
+      - PR Tests
+    types:
+      - completed
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge:
+    name: Merge successful PR
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Merge successful pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          gh pr list \
+            --repo "$GITHUB_REPOSITORY" \
+            --state open \
+            --json number,baseRefName,headRefOid,isDraft \
+            --jq '.[] | select(.baseRefName == "main" and .isDraft == false and .headRefOid == env.HEAD_SHA) | .number' |
+          while IFS= read -r pr_number; do
+            if [ -n "$pr_number" ]; then
+              gh pr merge "$pr_number" \
+                --repo "$GITHUB_REPOSITORY" \
+                --squash \
+                --match-head-commit "$HEAD_SHA"
+            fi
+          done
