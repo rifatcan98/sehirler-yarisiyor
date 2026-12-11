@@ -81,6 +81,25 @@ Sunucu açıldığında tarayıcınızda şu adreslere gidebilirsiniz:
 > Farklı bir port kullanmak için:
 > - **macOS / Linux:** `PORT=4000 npm start`
 > - **Windows PowerShell:** `$env:PORT=4000; npm start`
+> - **Windows CMD (Komut İstemi):** `set PORT=4000 && npm start`
+
+### Güncellemeleri Alma (`git pull`) ve Sorun Giderme (Windows CMD)
+
+Yeni bir sürüm yayınlandığında (ör. `v1.1.2`), klasörün içinde sırasıyla şu komutları çalıştırın:
+
+```cmd
+cd sehirler-yarisiyor
+git checkout main
+git pull origin main
+npm install
+npm start
+```
+
+Eğer `git pull` yaptığınızda güncellemeler gelmiyorsa:
+- **Yanlış daldasınız:** `git branch` ile kontrol edin; `main` dışında bir daldaysanız `git checkout main && git pull origin main` yapın.
+- **PR henüz merge edilmemiştir:** GitHub'da açık bir Pull Request varsa önce **Merge pull request** butonuna basıp sonra `git pull` yapın.
+- **Yerel değişiklik çakışması vardır:** `git status` çıktısında değiştirilmiş dosya görünüyorsa `git stash && git pull origin main` (veya tüm yerel değişiklikleri sıfırlamak için `git fetch origin && git reset --hard origin/main`) çalıştırın.
+- **Eski sunucu veya tarayıcı önbelleği açıktır:** CMD penceresinde `Ctrl + C` ile eski sunucuyu kapatıp `npm start` ile yeniden açın; tarayıcıda `Ctrl + Shift + R` ile önbelleksiz yenileyin.
 
 ---
 
@@ -106,9 +125,10 @@ Sunucu açıldığında tarayıcınızda şu adreslere gidebilirsiniz:
 | --- | --- | --- |
 | `layout` | `16x9` (varsayılan), `9x16` | Yatay stüdyo veya dikey TikTok Live düzeni |
 | `obs` | `0`, `1` | `1` olduğunda yayıncı kontrol çekmecesi ve yardımcı düğmeler gizlenir |
-| `bg` | `default`, `transparent`, `chroma` | Arka plan modu (`chroma` = `#00b140` yeşil perde) |
+| `bg` | `sea` (varsayılan), `transparent`, `chroma` | Arka plan modu (`chroma` = `#00b140` yeşil perde) |
 | `demo` | `0`, `1` | `1` olduğunda sayfa açılır açılmaz demo botu başlatır |
 | `safezone` | `0`, `1` | `1` olduğunda 9:16 TikTok arayüz güvenli alan çizgilerini gösterir |
+| `sound` | `0`, `1` | `1` olduğunda Web Audio ses efektlerini başlangıçta aktif eder |
 
 ---
 
