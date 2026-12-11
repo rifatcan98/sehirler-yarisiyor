@@ -89,13 +89,18 @@ export class GameWSClient {
     });
 
     this.ws.addEventListener("message", (event) => {
+      let msg;
       try {
-        const msg = JSON.parse(event.data);
-        if (msg && typeof msg.type === "string") {
-          this.onEvent(msg.type, msg.data);
-        }
+        msg = JSON.parse(event.data);
       } catch {
-        // Ignore malformed frames
+        return; // Ignore malformed frames
+      }
+      if (!msg || typeof msg.type !== "string") return;
+      try {
+        this.onEvent(msg.type, msg.data);
+      } catch (err) {
+        // Keep the socket alive, but never hide UI handler bugs.
+        console.error(`[ws] "${msg.type}" işlenirken hata:`, err);
       }
     });
 

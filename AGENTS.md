@@ -46,8 +46,8 @@ sehirler-yarisiyor/
 ├── CHANGELOG.md                  # Keep a Changelog history
 ├── server/
 │   ├── index.js                  # createAppServer() factory + Express static + REST + WS
-│   ├── game-engine.js            # GameEngine class (81 cities, combos, rankings, takeovers)
-│   ├── cities-data.js            # TURKEY_CITIES (01..81), aliases, normalizeTurkishText, matchCityFromComment
+│   ├── game-engine.js            # GameEngine (81 cities, combos, mayors, team fire, sabotage/shield, round timer, takeovers)
+│   ├── cities-data.js            # TURKEY_CITIES (01..81), aliases, normalizeTurkishText, matchCityFromComment, resolveCityCode
 │   ├── gift-catalog.js           # GIFT_CATALOG, BUILDING_TIERS, resolveGift, resolveBuildingTier
 │   ├── tiktok-bridge.js          # TikTokBridge wrapping tiktok-live-connector v2 with streak-delta dedup
 │   └── simulator.js              # DemoSimulator (slow/normal/fast/chaos Turkish viewer bot)
@@ -65,7 +65,8 @@ sehirler-yarisiyor/
         │   └── turkey-map-paths.js # 81-province SVG paths + centroids (viewBox 0 0 1007.478 527.323)
         ├── ws-client.js          # Auto-reconnecting WS client + offline fallback
         ├── map-renderer.js       # SVG map rendering, badges, crowns, +Ev bursts
-        ├── hud-controller.js     # Leaderboards, feed, gift legend, takeover banners
+        ├── hud-controller.js     # Leaderboards, feed, ticker, timer, champion overlay, takeover banners
+        ├── sound-fx.js           # Web Audio synthesized build / sabotage / shield / takeover cues
         ├── streamer-panel.js     # Live @user connect, bot controls, manual sim, OBS URL copy
         └── app.js                # Bootstrap, URL query param parser, module wiring
 ```
@@ -82,9 +83,10 @@ sehirler-yarisiyor/
 | `POST` | `/api/tiktok/connect` | `{ username }` | `{ ok: true, tiktok }` or `400`/`502` `{ ok: false, error, tiktok? }` |
 | `POST` | `/api/tiktok/disconnect` | — | `{ ok: true, tiktok }` |
 | `POST` | `/api/simulate/comment` | `{ username, text }` | `{ ok: true, matched, event? }` |
-| `POST` | `/api/simulate/gift` | `{ username, giftId, repeatCount?, cityCode?, giftName?, diamondCount? }` | `{ ok: true, event, takeover }` |
+| `POST` | `/api/simulate/gift` | `{ username, giftId, repeatCount?, cityCode?, giftName?, diamondCount? }` | `{ ok: true, queued, event, takeover }` (`cityCode` accepts a plate or a city name/alias; for sabotage gifts it is the **target**) |
 | `POST` | `/api/simulate/bot` | `{ enabled?, speed? }` | `{ ok: true, simulation }` (`speed`: `slow` \| `normal` \| `fast` \| `chaos`) |
-| `POST` | `/api/game/reset` | — | `{ ok: true, state }` |
+| `POST` | `/api/game/timer` | `{ durationSec?, running?, finishNow? }` | `{ ok: true, timer, result }` |
+| `POST` | `/api/game/reset` | — | `{ ok: true, state }` (viewers keep their chosen city across rounds) |
 
 ### 4.2 WebSocket Protocol (`ws://host:port`)
 Every frame is a JSON envelope `{ "type": string, "data": object }`:
@@ -94,6 +96,10 @@ Every frame is a JSON envelope `{ "type": string, "data": object }`:
   - `player:join`: Viewer joined or switched city (`cityCode`, `cityName`, `previousCityCode`, `switched`, `city`, `stats`).
   - `city:build`: Gift built houses (`cityCode`, `cityName`, `gift`, `repeatCount`, `housesAdded`, `coinsAdded`, `visualTier`, `combo`, `leveledUp`, `city`, `topCities`, `topBuilders`, `stats`).
   - `city:takeover`: `#1` leader changed (`newLeader`, `previousLeader`, `triggerPlayer`, `round`).
+  - `city:sabotage`: Storm/Meteor hit (`cityCode` = target, `attackerCityCode`, `damage`, `blocked`, `fizzled`, `topCities`, ...). `fizzled: true` means no rival city had houses, so nothing was damaged.
+  - `city:shield`: Shield activated (`cityCode`, `shieldSeconds`, `city`, `topCities`, ...).
+  - `timer:tick`: `{ round, durationSec, remainingSec, running, isGoldenMinute, multiplier }`.
+  - `round:ended`: Round summary (`champion`, `mvp`, `winStreak`, `topCities`, `topBuilders`, `nextRoundInSec`).
   - `tiktok:status`: `{ state: "disconnected"|"connecting"|"connected"|"error", username, roomId, message, updatedAt }`.
   - `sim:status`: `{ enabled, speed, intervalMs }`.
   - `pong`: `{ ts }`.
@@ -101,7 +107,12 @@ Every frame is a JSON envelope `{ "type": string, "data": object }`:
   - `{ "type": "ping" }`
   - `{ "type": "request:sync" }`
 
-### 4.3 TikTok Streak Deduplication (`server/tiktok-bridge.js`)
+### 4.3 Round Transitions
+- Player → city assignments survive `resetRound()`; only houses, builders, mayors and events are cleared.
+- Between `finishRound()` and the automatic `resetRound()` (`engine.isIntermission()`), `handleGift()` queues gifts (max `MAX_PENDING_GIFTS`) and returns `{ queued: true }`; they are replayed at the start of the next round so paid gifts are never lost.
+- Sabotage never damages the sender's own city; with no rival on the board the gift fizzles.
+
+### 4.4 TikTok Streak Deduplication (`server/tiktok-bridge.js`)
 For streakable TikTok gifts (`giftType === 1`), `TikTokBridge.processGiftPayload()` tracks `lastRepeatCount` per `(userId, giftId, groupId)` and emits only the positive delta (`repeatCount - lastRepeatCount`). When `repeatEnd === true`, the tracker key is deleted. Never bypass this logic when wiring new gift handlers.
 
 ---
@@ -117,3 +128,7 @@ npm start
 ```
 
 When modifying `server/cities-data.js`, `server/game-engine.js`, or `server/tiktok-bridge.js`, always add or update corresponding assertions in `tests/game-engine.test.js` and confirm `npm test` passes with zero failures.
+
+Frontend WebSocket handlers run inside `ws-client.js`, which logs (but does not rethrow) handler exceptions as `[ws] "<type>" işlenirken hata`. During browser QA always check the console for these lines.
+
+Turkish suffixes on city names must follow vowel harmony: use `withDative()` from `public/js/hud-controller.js` (`İzmir'e`, `Ankara'ya`) instead of hard-coding `'a`.

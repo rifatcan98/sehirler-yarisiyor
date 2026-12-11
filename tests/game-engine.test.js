@@ -5,7 +5,8 @@ import {
   TURKEY_CITIES,
   CITIES_BY_CODE,
   matchCityFromComment,
-  normalizeTurkishText
+  normalizeTurkishText,
+  resolveCityCode
 } from '../server/cities-data.js';
 import { resolveGift } from '../server/gift-catalog.js';
 import { GameEngine, getCityLevel } from '../server/game-engine.js';
@@ -86,6 +87,33 @@ describe('cities-data: 81 Turkish provinces & tr-TR matching', () => {
     assert.equal(matchCityFromComment('harika yayin'), null);
     assert.equal(matchCityFromComment('99'), null);
   });
+
+  it('only treats whole command keywords as commands (no "sehirde 5" / "ilk 34" matches)', () => {
+    assert.equal(matchCityFromComment('sehirde 5 kisiyiz'), null);
+    assert.equal(matchCityFromComment('ilk 34 yorum benden'), null);
+    assert.equal(matchCityFromComment('ilginc 06'), null);
+    assert.equal(matchCityFromComment('katilmak istiyorum 61'), null);
+    assert.equal(matchCityFromComment('!katil hadi 34'), null);
+
+    assert.equal(matchCityFromComment('!KATİL 34')?.code, '34');
+    assert.equal(matchCityFromComment('!KATIL ANKARA')?.code, '06');
+    assert.equal(matchCityFromComment('/şehir Iğdır')?.code, '76');
+    assert.equal(matchCityFromComment('!katıl:35')?.code, '35');
+    assert.equal(matchCityFromComment('!il 81')?.code, '81');
+    assert.equal(matchCityFromComment('!katil 61 hadi trabzon')?.code, '61');
+    assert.equal(matchCityFromComment('!katil eski sehir')?.code, '26');
+  });
+
+  it('resolves explicit city values from plate codes, names, and aliases', () => {
+    assert.equal(resolveCityCode('34'), '34');
+    assert.equal(resolveCityCode(6), '06');
+    assert.equal(resolveCityCode('İZMİR'), '35');
+    assert.equal(resolveCityCode('urfa'), '63');
+    assert.equal(resolveCityCode('99'), null);
+    assert.equal(resolveCityCode(''), null);
+    assert.equal(resolveCityCode(null), null);
+    assert.equal(resolveCityCode('harika yayin'), null);
+  });
 });
 
 describe('gift-catalog & city levels', () => {
@@ -157,11 +185,14 @@ describe('GameEngine: joins, gifts, combos, rankings, and #1 takeovers', () => {
     assert.equal(engine.cities.get('34').houses, 2);
     assert.equal(engine.cities.get('35').playersCount, 1);
 
-    // Reset increments round and clears houses
+    // Reset increments round and clears houses, but viewers keep their city
     const resetSnap = engine.resetRound();
     assert.equal(resetSnap.round, 2);
     assert.equal(resetSnap.stats.totalHouses, 0);
-    assert.equal(resetSnap.topCities.length, 0);
+    assert.ok(resetSnap.topCities.every((city) => city.houses === 0));
+    assert.equal(resetSnap.stats.totalPlayers, engine.players.size);
+    assert.equal(engine.players.get('emir').cityCode, '35');
+    assert.equal(resetSnap.cities['35'].playersCount, 1);
   });
 });
 
@@ -386,6 +417,95 @@ describe('v1.1 Competition Pack: Sabotage, Shield, Mayor, Team Fire, Close Race 
       assert.equal(summary.winStreak.code, '35');
       assert.equal(summary.winStreak.count, 1);
       assert.equal(engine.cityWins.get('35'), 1);
+    } finally {
+      engine.destroy();
+    }
+  });
+});
+
+describe('GameEngine: explicit city targets, round transitions & queued gifts', () => {
+  it('accepts city names as cityCode and uses sabotage cityCode only as the target', () => {
+    const engine = new GameEngine({ roundDurationSec: 0, autoAdvanceDelayMs: 0 });
+    try {
+      const build = engine.handleGift({ userId: 'b1', username: 'bursali', giftId: 'doughnut', cityCode: 'Bursa' });
+      assert.equal(build.buildEvent.cityCode, '16');
+      assert.equal(engine.players.get('b1').cityCode, '16');
+
+      engine.handleComment({ userId: 'k1', username: 'konyali', text: 'Konya' });
+      engine.handleGift({ userId: 'k1', username: 'konyali', giftId: 'rose', repeatCount: 3 });
+
+      // A brand-new viewer attacks Konya explicitly: Konya loses houses, but the
+      // attacker must NOT be registered as a Konya player.
+      const storm = engine.handleGift({ userId: 'x1', username: 'yeni', giftId: 'storm', cityCode: 'konya' });
+      assert.equal(storm.sabotageEvent.cityCode, '42');
+      assert.equal(storm.sabotageEvent.damage, 3);
+      assert.notEqual(engine.players.get('x1').cityCode, '42');
+      assert.equal(engine.cities.get('42').playersCount, 1);
+
+      // Konya is at 0, so Bursa has no rival: its own storm (even when
+      // explicitly aimed at itself) fizzles instead of destroying Bursa houses.
+      const selfStorm = engine.handleGift({ userId: 'b1', username: 'bursali', giftId: 'storm', cityCode: '16' });
+      assert.equal(selfStorm.sabotageEvent.fizzled, true);
+      assert.equal(selfStorm.sabotageEvent.damage, 0);
+      assert.equal(engine.cities.get('16').houses, 10);
+
+      // Once a rival exists, the explicit self-target falls back to that rival.
+      engine.handleGift({ userId: 'k1', username: 'konyali', giftId: 'finger_heart' });
+      const rivalStorm = engine.handleGift({ userId: 'b1', username: 'bursali', giftId: 'storm', cityCode: '16' });
+      assert.equal(rivalStorm.sabotageEvent.cityCode, '42');
+      assert.equal(rivalStorm.sabotageEvent.fizzled, false);
+      assert.equal(engine.cities.get('16').houses, 10);
+    } finally {
+      engine.destroy();
+    }
+  });
+
+  it('keeps viewer cities across rounds and replays gifts sent during the champion overlay', async () => {
+    const engine = new GameEngine({ roundDurationSec: 300, autoAdvanceDelayMs: 40 });
+    try {
+      engine.handleComment({ userId: 'u1', username: 'trabzonlu', text: 'Trabzon' });
+      engine.handleGift({ userId: 'u1', username: 'trabzonlu', giftId: 'rose', repeatCount: 2 });
+
+      const summary = engine.finishRound();
+      assert.equal(summary.champion.code, '61');
+      assert.equal(engine.isIntermission(), true);
+
+      const queued = engine.handleGift({ userId: 'u1', username: 'trabzonlu', giftId: 'doughnut' });
+      assert.equal(queued.queued, true);
+      assert.equal(queued.buildEvent, null);
+
+      // The engine's timers are unref'd, so keep the event loop alive while waiting.
+      const keepAlive = setTimeout(() => {}, 5000);
+      await new Promise((resolve) => engine.once('round:reset', resolve));
+      clearTimeout(keepAlive);
+      // The replay runs synchronously right after the round:reset emit.
+      assert.equal(engine.round, 2);
+      assert.equal(engine.isIntermission(), false);
+      assert.equal(engine.players.get('u1').cityCode, '61');
+      assert.equal(engine.cities.get('61').houses, 10);
+      assert.equal(engine.stats.totalPlayers, 1);
+      assert.equal(engine.cities.get('61').playersCount, 1);
+    } finally {
+      engine.destroy();
+    }
+  });
+
+  it('starts the next round immediately when the timer is changed during the overlay', () => {
+    const engine = new GameEngine({ roundDurationSec: 300, autoAdvanceDelayMs: 60000 });
+    try {
+      engine.handleComment({ userId: 'u1', username: 'vanli', text: 'Van' });
+      engine.handleGift({ userId: 'u1', username: 'vanli', giftId: 'rose' });
+      const summary = engine.finishRound();
+
+      assert.equal(engine.configureRoundTimer({ finishNow: true }), summary);
+      assert.equal(engine.round, 1);
+
+      engine.handleGift({ userId: 'u1', username: 'vanli', giftId: 'finger_heart' });
+      engine.configureRoundTimer({ durationSec: 180 });
+      assert.equal(engine.round, 2);
+      assert.equal(engine.isIntermission(), false);
+      assert.equal(engine.cities.get('65').houses, 3);
+      assert.equal(engine.getTimerState().durationSec, 180);
     } finally {
       engine.destroy();
     }

@@ -3,7 +3,7 @@ import {
   TURKEY_CITIES,
   CITIES_BY_CODE,
   matchCityFromComment,
-  normalizePlateCode
+  resolveCityCode
 } from './cities-data.js';
 import { GIFT_CATALOG, resolveGift, resolveBuildingTier } from './gift-catalog.js';
 
@@ -24,6 +24,7 @@ export const TEAM_FIRE_MULTIPLIER = 1.5;
 export const CLOSE_RACE_MAX_GAP = 10;
 export const CLOSE_RACE_MIN_LEADER_HOUSES = 5;
 export const MAX_SHIELD_DURATION_MS = 120000;
+export const MAX_PENDING_GIFTS = 500;
 
 export function getCityLevel(houses) {
   let matched = CITY_LEVELS[0];
@@ -72,7 +73,23 @@ export class GameEngine extends EventEmitter {
     this._nextRoundTimeout = null;
     this.autoAdvanceDelayMs = options.autoAdvanceDelayMs ?? 10000;
 
+    // Gifts received while the champion overlay is shown (between finishRound()
+    // and the automatic resetRound()) are queued and replayed in the next round
+    // instead of being wiped together with the finished round.
+    /** @type {Array<object>} */
+    this._pendingGifts = [];
+
+    /** @type {Map<string, { userId: string, username: string, nickname: string, avatarUrl: string | null, cityCode: string, joinedAt: number }>} */
+    this.players = new Map();
+
     this._initRoundState();
+  }
+
+  /**
+   * True while a finished round waits for its automatic reset.
+   */
+  isIntermission() {
+    return Boolean(this._nextRoundTimeout);
   }
 
   _initRoundState() {
@@ -99,8 +116,12 @@ export class GameEngine extends EventEmitter {
       });
     }
 
-    /** @type {Map<string, { userId: string, username: string, nickname: string, avatarUrl: string | null, cityCode: string, joinedAt: number }>} */
-    this.players = new Map();
+    // Viewers keep their chosen city across rounds, so their gifts never get
+    // auto-assigned to a random province after a round change.
+    for (const player of this.players.values()) {
+      const city = this.cities.get(player.cityCode);
+      if (city) city.playersCount += 1;
+    }
 
     /** @type {Map<string, { userId: string, username: string, nickname: string, avatarUrl: string | null, cityCode: string, cityName: string, housesBuilt: number, coinsSpent: number, giftsSent: number, combo: number, bestCombo: number, lastGiftAt: number }>} */
     this.builders = new Map();
@@ -117,7 +138,7 @@ export class GameEngine extends EventEmitter {
       totalHouses: 0,
       totalCoins: 0,
       totalGifts: 0,
-      totalPlayers: 0,
+      totalPlayers: this.players.size,
       activeCities: 0,
       takeoverCount: 0,
       sabotageCount: 0,
@@ -144,18 +165,18 @@ export class GameEngine extends EventEmitter {
     }
   }
 
-  _pickAutoAssignCityCode() {
+  _pickAutoAssignCityCode(excludeCode = null) {
     const active = [];
     for (const city of this.cities.values()) {
-      if (city.houses > 0 || city.playersCount > 0) {
+      if (city.code !== excludeCode && (city.houses > 0 || city.playersCount > 0)) {
         active.push(city.code);
       }
     }
     if (active.length > 0) {
       return active[Math.floor(Math.random() * active.length)];
     }
-    const idx = Math.floor(Math.random() * TURKEY_CITIES.length);
-    return TURKEY_CITIES[idx].code;
+    const pool = TURKEY_CITIES.filter((city) => city.code !== excludeCode);
+    return pool[Math.floor(Math.random() * pool.length)].code;
   }
 
   _recalculateActiveCities() {
@@ -184,8 +205,11 @@ export class GameEngine extends EventEmitter {
 
   configureRoundTimer({ durationSec, running, finishNow } = {}) {
     if (this._nextRoundTimeout) {
-      clearTimeout(this._nextRoundTimeout);
-      this._nextRoundTimeout = null;
+      // The previous round already ended: "Turu Bitir" again is a no-op, any
+      // other timer change starts the next round right away (and replays
+      // gifts queued during the champion overlay).
+      if (finishNow === true) return this.lastRoundSummary;
+      this.resetRound();
     }
 
     if (durationSec !== undefined) {
@@ -306,6 +330,7 @@ export class GameEngine extends EventEmitter {
   }
 
   destroy() {
+    this._pendingGifts = [];
     this._stopTimerInterval();
     if (this._nextRoundTimeout) {
       clearTimeout(this._nextRoundTimeout);
@@ -586,6 +611,12 @@ export class GameEngine extends EventEmitter {
     repeatCount = 1,
     cityCode = null
   }) {
+    if (this.isIntermission()) {
+      if (this._pendingGifts.length >= MAX_PENDING_GIFTS) return null;
+      this._pendingGifts.push({ userId, username, nickname, avatarUrl, giftId, giftName, diamondCount, repeatCount, cityCode });
+      return { queued: true, buildEvent: null, takeoverEvent: null };
+    }
+
     const safeRepeat = Math.max(1, Math.min(500, Math.round(Number(repeatCount) || 1)));
     const cleanUsername = sanitizeUsername(username);
     const resolvedUserId = String(userId || cleanUsername.toLocaleLowerCase('tr-TR'));
@@ -600,11 +631,12 @@ export class GameEngine extends EventEmitter {
       this._startTimerInterval();
     }
 
+    // For build/shield gifts an explicit cityCode is the sender's city; for
+    // sabotage gifts it is the attack target, never the sender's own team.
+    const explicitCityCode = resolveCityCode(cityCode);
+
     // Determine sender's city: explicit cityCode -> player's joined city -> auto-assign
-    let senderCityCode = normalizePlateCode(cityCode);
-    if (senderCityCode && !CITIES_BY_CODE.has(senderCityCode)) {
-      senderCityCode = null;
-    }
+    let senderCityCode = action === 'sabotage' ? null : explicitCityCode;
 
     let autoAssigned = false;
     const existingPlayer = this.players.get(resolvedUserId);
@@ -617,7 +649,8 @@ export class GameEngine extends EventEmitter {
       if (!this.autoAssignOnGift) {
         return null;
       }
-      senderCityCode = this._pickAutoAssignCityCode();
+      // A viewer without a team who attacks a city is never auto-assigned to it.
+      senderCityCode = this._pickAutoAssignCityCode(action === 'sabotage' ? explicitCityCode : null);
       autoAssigned = true;
     }
 
@@ -656,7 +689,7 @@ export class GameEngine extends EventEmitter {
         nickname: displayNick,
         avatarUrl,
         senderCityCode,
-        explicitTargetCode: normalizePlateCode(cityCode),
+        explicitTargetCode: explicitCityCode,
         gift,
         repeatCount: safeRepeat,
         now
@@ -905,22 +938,20 @@ export class GameEngine extends EventEmitter {
     repeatCount,
     now
   }) {
-    const currentTop = this.getTopCities(5, now).filter((c) => c.houses > 0);
-    let targetCode = explicitTargetCode && CITIES_BY_CODE.has(explicitTargetCode)
-      ? explicitTargetCode
-      : null;
+    const rivals = this.getTopCities(10, now).filter(
+      (c) => c.houses > 0 && c.code !== senderCityCode
+    );
+    let targetCode =
+      explicitTargetCode && CITIES_BY_CODE.has(explicitTargetCode) && explicitTargetCode !== senderCityCode
+        ? explicitTargetCode
+        : null;
 
+    // Attack the strongest rival (#1, or #2 when the sender's own city leads).
+    // With no rival on the board the gift fizzles: a viewer's sabotage must
+    // never damage their own city.
+    const fizzled = !targetCode && rivals.length === 0;
     if (!targetCode) {
-      if (currentTop.length > 0) {
-        // Attack #1 leader unless sender's own city is #1 and there is a #2 challenger
-        if (currentTop[0].code === senderCityCode && currentTop.length > 1) {
-          targetCode = currentTop[1].code;
-        } else {
-          targetCode = currentTop[0].code;
-        }
-      } else {
-        targetCode = senderCityCode;
-      }
+      targetCode = fizzled ? senderCityCode : rivals[0].code;
     }
 
     const targetCity = this.cities.get(targetCode);
@@ -929,10 +960,10 @@ export class GameEngine extends EventEmitter {
     this.stats.totalGifts += repeatCount;
     this.stats.sabotageCount += 1;
 
-    const blocked = targetCity.shieldUntil > now;
+    const blocked = !fizzled && targetCity.shieldUntil > now;
     let damage = 0;
 
-    if (!blocked && targetCity.houses > 0) {
+    if (!fizzled && !blocked && targetCity.houses > 0) {
       damage = Math.min(targetCity.houses, gift.houses * repeatCount);
       targetCity.houses = Math.max(0, targetCity.houses - damage);
       this.stats.totalHouses = Math.max(0, this.stats.totalHouses - damage);
@@ -987,6 +1018,7 @@ export class GameEngine extends EventEmitter {
       repeatCount,
       damage,
       blocked,
+      fizzled,
       city: this._serializeCity(targetCity, now),
       topCities,
       topBuilders,
@@ -1006,6 +1038,7 @@ export class GameEngine extends EventEmitter {
       giftEmoji: gift.emoji,
       damage,
       blocked,
+      fizzled,
       timestamp: now
     });
 
@@ -1046,7 +1079,14 @@ export class GameEngine extends EventEmitter {
     this._initRoundState();
     const snapshot = this.getSnapshot();
     this.emit('round:reset', snapshot);
-    return snapshot;
+
+    const pending = this._pendingGifts;
+    this._pendingGifts = [];
+    for (const gift of pending) {
+      this.handleGift(gift);
+    }
+
+    return pending.length > 0 ? this.getSnapshot() : snapshot;
   }
 
   /**

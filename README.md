@@ -11,7 +11,7 @@ Windows 10/11 ve macOS (Apple Silicon / Intel) üzerinde sıfır derleme (sıfı
 - **81 İl Gerçek Türkiye Haritası:** Adana (`01`) ile Düzce (`81`) arasındaki tüm iller, resmi Türkçe karakter desteği ve canlı ısı haritası (choropleth) renklendirmesiyle gösterilir.
 - **Türkçe Yerel Dil (`tr-TR`) Akıllı Yorum Eşleştirme:**
   - Şehir adı: `İstanbul`, `istanbul`, `İSTANBUL`, `Şanlıurfa`, `Diyarbakır`, `Iğdır`, `Ağrı`, `Muğla`, `Çanakkale`
-  - Komutlar: `!katil 34`, `!katıl istanbul`, `!sehir Ankara`, `!şehir izmir`
+  - Komutlar: `!katil 34`, `!katıl istanbul`, `!KATİL 06`, `!sehir Ankara`, `!şehir izmir` (`sehirde`, `ilk` gibi kelimeler komut sayılmaz)
   - Plaka kodları: `34`, `06`, `35`, `61`
   - Yaygın kısaltmalar ve lakaplar: `urfa`, `antep`, `maras`, `afyon`, `icel`, `izmit`, `adapazari`, `antakya`, `ist`
 - **Hediye → Yapı Kademeleri & Şehir Seviyeleri:**
@@ -23,6 +23,11 @@ Windows 10/11 ve macOS (Apple Silicon / Intel) üzerinde sıfır derleme (sıfı
   - Diğer tüm TikTok hediyeleri jeton (`diamondCount`) değerine göre otomatik hesaplanır.
   - Seri (streak / combo) hediyeler çift sayım olmadan anlık delta ile işlenir.
 - **Şehir Seviyeleri:** `0` Boş → `1–4` Köy → `5–19` Kasaba → `20–49` İlçe → `50–149` Metropol → `150+` Başkent (Altın Taç).
+- **Rekabet Paketi:**
+  - `⛈️ Fırtına` (`-5 Ev`) ve `☄️ Meteor` (`-25 Ev`) ile lider şehre sabotaj; `🛡️ Kalkan` ile `30 sn` koruma. Rakip şehir yoksa sabotaj boşa gider, kendi şehrinize asla zarar vermez.
+  - Tur zamanlayıcısı (`3 dk`, `5 dk`, `10 dk`, `Sınırsız`), son 60 saniyede `2x Altın Dakika` ve tur sonunda **Tur Şampiyonu** ekranı.
+  - Aynı şehirde 20 sn içinde 3+ farklı izleyici hediye atarsa `🔥 1.5x` takım ateşi; her şehrin `👑 Belediye Başkanı`.
+  - İzleyicilerin seçtiği şehir turlar arasında korunur; şampiyon ekranı sırasında atılan hediyeler kaybolmaz, yeni tura aktarılır.
 - **Canlı Liderlik ve Devralma (Takeover):** `#1` sıradaki şehir el değiştirdiğinde canlı yayın ekranında özel **Liderlik Değişti** bildirimi tetiklenir.
 - **Dahili Demo Bot & Manuel Simülatör:** Canlı yayın açmadan önce tüm mekanikleri test etmek için 4 farklı hızda (`Yavaş`, `Normal`, `Hızlı`, `Kaos`) Türkçe izleyici botu ve tek tıkla yorum/hediye test araçları.
 - **OBS Studio & 9:16 Dikey Yayın Desteği:** Şeffaf arka plan, yeşil perde (chroma key) ve TikTok Live güvenli alan (safe zone) uyumlu yerleşim.
