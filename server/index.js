@@ -10,7 +10,7 @@ import { DemoSimulator, SIMULATOR_SPEEDS } from './simulator.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.1';
 
 /**
  * Creates and wires the Express HTTP server, WebSocket server,
@@ -297,7 +297,7 @@ if (isMainModule) {
     const addr = instance.server.address();
     const actualPort = typeof addr === 'object' && addr ? addr.port : port;
     console.log('');
-    console.log('  🏙️  Şehirler Yarışıyor — TikTok Live Türkiye Haritası');
+    console.log(`  🏙️  Şehirler Yarışıyor v${APP_VERSION} — TikTok Live Türkiye Haritası`);
     console.log(`  ▶  Stüdyo (16:9):   http://localhost:${actualPort}`);
     console.log(`  ▶  TikTok (9:16):   http://localhost:${actualPort}/?layout=9x16`);
     console.log(`  ▶  OBS Overlay:     http://localhost:${actualPort}/?layout=9x16&obs=1&bg=transparent`);
