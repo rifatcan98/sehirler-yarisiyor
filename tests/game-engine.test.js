@@ -320,3 +320,74 @@ describe('HTTP REST API & WebSocket server integration', () => {
     ws.close();
   });
 });
+
+describe('v1.1 Competition Pack: Sabotage, Shield, Mayor, Team Fire, Close Race & Round Timer', () => {
+  it('supports sabotage, shield deflection, city mayors, team fire (1.5x), and close-race tension', () => {
+    const engine = new GameEngine({ roundDurationSec: 300, autoAdvanceDelayMs: 0 });
+    try {
+      // İstanbul builds 12 houses via 2 users
+      engine.handleComment({ userId: 'u1', username: 'emir', text: 'İstanbul' });
+      engine.handleComment({ userId: 'u2', username: 'selin', text: 'İstanbul' });
+      engine.handleComment({ userId: 'u3', username: 'kaan', text: 'İstanbul' });
+
+      engine.handleGift({ userId: 'u1', username: 'emir', giftId: 'doughnut', repeatCount: 1 }); // +10
+      engine.handleGift({ userId: 'u2', username: 'selin', giftId: 'rose', repeatCount: 2 }); // +2
+
+      // 3rd distinct builder triggers Team Fire (1.5x) on İstanbul
+      const fireBuild = engine.handleGift({ userId: 'u3', username: 'kaan', giftId: 'doughnut', repeatCount: 1 });
+      assert.equal(fireBuild.buildEvent.teamFireActive, true);
+      assert.equal(fireBuild.buildEvent.teamFireTriggered, true);
+      assert.equal(fireBuild.buildEvent.housesAdded, 15); // 10 * 1.5
+      assert.equal(fireBuild.buildEvent.city.mayor.username, 'kaan'); // 15 > 10
+
+      // Ankara builds 20 houses -> close race (27 vs 20 -> gap 7 <= 10)
+      engine.handleComment({ userId: 'a1', username: 'ankara_pro', text: 'Ankara' });
+      const ankaraBuild = engine.handleGift({ userId: 'a1', username: 'ankara_pro', giftId: 'doughnut', repeatCount: 2 });
+      assert.ok(ankaraBuild.buildEvent.closeRace, 'Expected closeRace when gap <= 10');
+      assert.equal(ankaraBuild.buildEvent.closeRace.gap, 7);
+
+      // Ankara sends Storm sabotage against #1 İstanbul (-5 houses -> 22)
+      const stormRes = engine.handleGift({ userId: 'a1', username: 'ankara_pro', giftId: 'storm', repeatCount: 1 });
+      assert.equal(stormRes.sabotageEvent.cityCode, '34');
+      assert.equal(stormRes.sabotageEvent.blocked, false);
+      assert.equal(stormRes.sabotageEvent.damage, 5);
+      assert.equal(engine.cities.get('34').houses, 22);
+
+      // İstanbul activates Shield (30s) -> next Meteor is blocked!
+      const shieldRes = engine.handleGift({ userId: 'u1', username: 'emir', giftId: 'shield', repeatCount: 1 });
+      assert.equal(shieldRes.shieldEvent.cityCode, '34');
+      assert.equal(shieldRes.shieldEvent.city.shieldActive, true);
+
+      const blockedMeteor = engine.handleGift({ userId: 'a1', username: 'ankara_pro', giftId: 'meteor', repeatCount: 1 });
+      assert.equal(blockedMeteor.sabotageEvent.cityCode, '34');
+      assert.equal(blockedMeteor.sabotageEvent.blocked, true);
+      assert.equal(blockedMeteor.sabotageEvent.damage, 0);
+      assert.equal(engine.cities.get('34').houses, 22);
+    } finally {
+      engine.destroy();
+    }
+  });
+
+  it('activates 2x Golden Minute in last 60s and awards Champion + Win Streak on round end', () => {
+    const engine = new GameEngine({ roundDurationSec: 45, autoAdvanceDelayMs: 0 });
+    try {
+      const timerState = engine.getTimerState();
+      assert.equal(timerState.isGoldenMinute, true);
+      assert.equal(timerState.multiplier, 2);
+
+      engine.handleComment({ userId: 'u1', username: 'izmirli', text: 'İzmir' });
+      const res = engine.handleGift({ userId: 'u1', username: 'izmirli', giftId: 'doughnut', repeatCount: 1 });
+      assert.equal(res.buildEvent.isGoldenMinute, true);
+      assert.equal(res.buildEvent.housesAdded, 20); // 10 * 2x
+
+      const summary = engine.finishRound();
+      assert.equal(summary.champion.code, '35');
+      assert.equal(summary.mvp.username, 'izmirli');
+      assert.equal(summary.winStreak.code, '35');
+      assert.equal(summary.winStreak.count, 1);
+      assert.equal(engine.cityWins.get('35'), 1);
+    } finally {
+      engine.destroy();
+    }
+  });
+});

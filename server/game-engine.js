@@ -16,6 +16,15 @@ export const CITY_LEVELS = Object.freeze([
   { level: 5, key: 'baskent', label: 'Başkent', minHouses: 150, buildingTier: 'anit' }
 ]);
 
+export const GOLDEN_MINUTE_THRESHOLD_SEC = 60;
+export const TEAM_FIRE_WINDOW_MS = 20000;
+export const TEAM_FIRE_DURATION_MS = 25000;
+export const TEAM_FIRE_MIN_PLAYERS = 3;
+export const TEAM_FIRE_MULTIPLIER = 1.5;
+export const CLOSE_RACE_MAX_GAP = 10;
+export const CLOSE_RACE_MIN_LEADER_HOUSES = 5;
+export const MAX_SHIELD_DURATION_MS = 120000;
+
 export function getCityLevel(houses) {
   let matched = CITY_LEVELS[0];
   for (const tier of CITY_LEVELS) {
@@ -34,7 +43,8 @@ function sanitizeUsername(username) {
 /**
  * Authoritative game engine for Şehirler Yarışıyor.
  * Manages all 81 provinces, viewer city assignments, gift-to-house progression,
- * builder combo tracking, live rankings, and #1 takeover detection.
+ * sabotage/shield tactics, city mayors, team fire combos, round timers with
+ * 2x Golden Minute, close-race tension detection, live rankings, and #1 takeovers.
  */
 export class GameEngine extends EventEmitter {
   constructor(options = {}) {
@@ -45,6 +55,22 @@ export class GameEngine extends EventEmitter {
     this.round = 1;
     this.startedAt = Date.now();
     this.eventSeq = 0;
+
+    // Cross-round championship history
+    /** @type {Map<string, number>} */
+    this.cityWins = new Map();
+    this.winStreak = { code: null, name: null, count: 0 };
+    this.lastRoundSummary = null;
+
+    // Round timer & Golden Minute state
+    this.roundDurationSec = Number.isFinite(Number(options.roundDurationSec))
+      ? Math.max(0, Math.round(Number(options.roundDurationSec)))
+      : 300;
+    this.roundRemainingSec = this.roundDurationSec;
+    this.roundTimerRunning = false;
+    this._roundInterval = null;
+    this._nextRoundTimeout = null;
+    this.autoAdvanceDelayMs = options.autoAdvanceDelayMs ?? 10000;
 
     this._initRoundState();
   }
@@ -65,7 +91,11 @@ export class GameEngine extends EventEmitter {
         levelLabel: 'Boş',
         buildingTier: null,
         lastBuiltAt: null,
-        lastBuilder: null
+        lastBuilder: null,
+        mayor: null,
+        shieldUntil: 0,
+        teamFireUntil: 0,
+        wins: this.cityWins.get(meta.code) || 0
       });
     }
 
@@ -75,6 +105,12 @@ export class GameEngine extends EventEmitter {
     /** @type {Map<string, { userId: string, username: string, nickname: string, avatarUrl: string | null, cityCode: string, cityName: string, housesBuilt: number, coinsSpent: number, giftsSent: number, combo: number, bestCombo: number, lastGiftAt: number }>} */
     this.builders = new Map();
 
+    /** @type {Map<string, Map<string, { userId: string, username: string, nickname: string, houses: number }>>} */
+    this.cityBuilders = new Map();
+
+    /** @type {Map<string, Array<{ userId: string, ts: number }>>} */
+    this.cityRecentBuilders = new Map();
+
     this.recentEvents = [];
     this.currentLeaderCode = null;
     this.stats = {
@@ -83,7 +119,21 @@ export class GameEngine extends EventEmitter {
       totalGifts: 0,
       totalPlayers: 0,
       activeCities: 0,
-      takeoverCount: 0
+      takeoverCount: 0,
+      sabotageCount: 0,
+      shieldCount: 0
+    };
+  }
+
+  _serializeCity(city, now = Date.now()) {
+    return {
+      ...city,
+      wins: this.cityWins.get(city.code) || 0,
+      mayor: city.mayor ? { ...city.mayor } : null,
+      shieldActive: city.shieldUntil > now,
+      shieldRemainingSec: city.shieldUntil > now ? Math.ceil((city.shieldUntil - now) / 1000) : 0,
+      teamFireActive: city.teamFireUntil > now,
+      teamFireRemainingSec: city.teamFireUntil > now ? Math.ceil((city.teamFireUntil - now) / 1000) : 0
     };
   }
 
@@ -116,7 +166,154 @@ export class GameEngine extends EventEmitter {
     this.stats.activeCities = active;
   }
 
-  getTopCities(limit = 10) {
+  getTimerState() {
+    const isGoldenMinute =
+      this.roundDurationSec > 0 &&
+      this.roundRemainingSec > 0 &&
+      this.roundRemainingSec <= GOLDEN_MINUTE_THRESHOLD_SEC;
+
+    return {
+      round: this.round,
+      durationSec: this.roundDurationSec,
+      remainingSec: this.roundRemainingSec,
+      running: this.roundTimerRunning,
+      isGoldenMinute,
+      multiplier: isGoldenMinute ? 2 : 1
+    };
+  }
+
+  configureRoundTimer({ durationSec, running, finishNow } = {}) {
+    if (this._nextRoundTimeout) {
+      clearTimeout(this._nextRoundTimeout);
+      this._nextRoundTimeout = null;
+    }
+
+    if (durationSec !== undefined) {
+      const parsed = Math.max(0, Math.min(3600, Math.round(Number(durationSec) || 0)));
+      this.roundDurationSec = parsed;
+      this.roundRemainingSec = parsed;
+      if (parsed === 0) {
+        this._stopTimerInterval();
+      }
+    }
+
+    if (finishNow === true) {
+      return this.finishRound();
+    }
+
+    if (typeof running === 'boolean') {
+      if (running && this.roundDurationSec > 0) {
+        if (this.roundRemainingSec <= 0) {
+          this.roundRemainingSec = this.roundDurationSec;
+        }
+        this._startTimerInterval();
+      } else {
+        this._stopTimerInterval();
+      }
+    }
+
+    const timerState = this.getTimerState();
+    this.emit('timer:tick', timerState);
+    return timerState;
+  }
+
+  _startTimerInterval() {
+    if (this.roundDurationSec <= 0) return;
+    if (this._roundInterval) {
+      this.roundTimerRunning = true;
+      return;
+    }
+    this.roundTimerRunning = true;
+    this._roundInterval = setInterval(() => {
+      if (!this.roundTimerRunning || this.roundDurationSec <= 0) return;
+      this.roundRemainingSec = Math.max(0, this.roundRemainingSec - 1);
+      const timerState = this.getTimerState();
+      this.emit('timer:tick', timerState);
+
+      if (this.roundRemainingSec <= 0) {
+        this.finishRound();
+      }
+    }, 1000);
+    this._roundInterval.unref?.();
+  }
+
+  _stopTimerInterval() {
+    this.roundTimerRunning = false;
+    if (this._roundInterval) {
+      clearInterval(this._roundInterval);
+      this._roundInterval = null;
+    }
+  }
+
+  finishRound() {
+    this._stopTimerInterval();
+    const now = Date.now();
+    const topCities = this.getTopCities(10, now);
+    const topBuilders = this.getTopBuilders(10);
+    const champion = topCities.length > 0 && topCities[0].houses > 0 ? topCities[0] : null;
+    const mvp = topBuilders.length > 0 ? topBuilders[0] : null;
+
+    if (champion) {
+      const prevWins = this.cityWins.get(champion.code) || 0;
+      const nextWins = prevWins + 1;
+      this.cityWins.set(champion.code, nextWins);
+      const cityObj = this.cities.get(champion.code);
+      if (cityObj) cityObj.wins = nextWins;
+      champion.wins = nextWins;
+
+      if (this.winStreak.code === champion.code) {
+        this.winStreak = {
+          code: champion.code,
+          name: champion.name,
+          count: this.winStreak.count + 1
+        };
+      } else {
+        this.winStreak = {
+          code: champion.code,
+          name: champion.name,
+          count: 1
+        };
+      }
+    }
+
+    const summary = {
+      id: ++this.eventSeq,
+      type: 'round:ended',
+      round: this.round,
+      champion,
+      mvp,
+      winStreak: { ...this.winStreak },
+      topCities: topCities.slice(0, 3),
+      topBuilders: topBuilders.slice(0, 3),
+      stats: { ...this.stats },
+      nextRoundInSec: Math.round(this.autoAdvanceDelayMs / 1000),
+      timestamp: now
+    };
+
+    this.lastRoundSummary = summary;
+    this.emit('round:ended', summary);
+
+    if (this.autoAdvanceDelayMs > 0) {
+      if (this._nextRoundTimeout) clearTimeout(this._nextRoundTimeout);
+      this._nextRoundTimeout = setTimeout(() => {
+        this._nextRoundTimeout = null;
+        this.resetRound();
+      }, this.autoAdvanceDelayMs);
+      this._nextRoundTimeout.unref?.();
+    }
+
+    return summary;
+  }
+
+  destroy() {
+    this._stopTimerInterval();
+    if (this._nextRoundTimeout) {
+      clearTimeout(this._nextRoundTimeout);
+      this._nextRoundTimeout = null;
+    }
+  }
+
+  getTopCities(limit = 10, now = Date.now()) {
     return Array.from(this.cities.values())
       .filter((c) => c.houses > 0 || c.playersCount > 0)
       .sort((a, b) => {
@@ -138,7 +335,11 @@ export class GameEngine extends EventEmitter {
         level: city.level,
         levelKey: city.levelKey,
         levelLabel: city.levelLabel,
-        buildingTier: city.buildingTier
+        buildingTier: city.buildingTier,
+        wins: this.cityWins.get(city.code) || 0,
+        mayor: city.mayor ? { ...city.mayor } : null,
+        shieldActive: city.shieldUntil > now,
+        teamFireActive: city.teamFireUntil > now
       }));
   }
 
@@ -164,6 +365,106 @@ export class GameEngine extends EventEmitter {
         combo: builder.combo,
         bestCombo: builder.bestCombo
       }));
+  }
+
+  getCloseRace(topCities = null) {
+    const list = topCities || this.getTopCities(3);
+    if (list.length < 2) return null;
+    const leader = list[0];
+    const challenger = list[1];
+    if (leader.houses < CLOSE_RACE_MIN_LEADER_HOUSES || challenger.houses <= 0) {
+      return null;
+    }
+    const gap = leader.houses - challenger.houses;
+    if (gap > CLOSE_RACE_MAX_GAP) return null;
+    return {
+      leader: { code: leader.code, name: leader.name, houses: leader.houses },
+      challenger: { code: challenger.code, name: challenger.name, houses: challenger.houses },
+      gap
+    };
+  }
+
+  _updateCityMayor(city, { userId, username, nickname, housesAdded }) {
+    let map = this.cityBuilders.get(city.code);
+    if (!map) {
+      map = new Map();
+      this.cityBuilders.set(city.code, map);
+    }
+
+    let entry = map.get(userId);
+    if (!entry) {
+      entry = { userId, username, nickname, houses: 0 };
+      map.set(userId, entry);
+    }
+    entry.houses += housesAdded;
+    entry.username = username;
+    entry.nickname = nickname;
+
+    const prevMayorId = city.mayor?.userId || null;
+    if (!city.mayor || entry.houses > city.mayor.houses || prevMayorId === userId) {
+      city.mayor = {
+        userId: entry.userId,
+        username: entry.username,
+        nickname: entry.nickname,
+        houses: entry.houses
+      };
+    }
+
+    return Boolean(prevMayorId && prevMayorId !== city.mayor.userId);
+  }
+
+  _updateTeamFire(city, userId, now) {
+    let list = this.cityRecentBuilders.get(city.code);
+    if (!list) {
+      list = [];
+      this.cityRecentBuilders.set(city.code, list);
+    }
+
+    const cutoff = now - TEAM_FIRE_WINDOW_MS;
+    list = list.filter((item) => item.ts >= cutoff);
+    list.push({ userId, ts: now });
+    this.cityRecentBuilders.set(city.code, list);
+
+    const distinctUsers = new Set(list.map((item) => item.userId));
+    const wasActive = city.teamFireUntil > now;
+    if (distinctUsers.size >= TEAM_FIRE_MIN_PLAYERS) {
+      city.teamFireUntil = Math.max(city.teamFireUntil, now + TEAM_FIRE_DURATION_MS);
+      return { active: true, triggered: !wasActive, distinctCount: distinctUsers.size };
+    }
+    return { active: wasActive, triggered: false, distinctCount: distinctUsers.size };
+  }
+
+  _detectTakeover(topCities, triggerInfo, now) {
+    const previousLeaderCode = this.currentLeaderCode;
+    const newLeader = topCities.length > 0 && topCities[0].houses > 0 ? topCities[0] : null;
+    let takeoverEvent = null;
+
+    if (newLeader) {
+      if (previousLeaderCode && previousLeaderCode !== newLeader.code) {
+        const prevLeaderCity = this.cities.get(previousLeaderCode);
+        this.stats.takeoverCount += 1;
+        takeoverEvent = {
+          id: ++this.eventSeq,
+          type: 'city:takeover',
+          round: this.round,
+          newLeader: { ...newLeader },
+          previousLeader: prevLeaderCity
+            ? {
+                code: prevLeaderCity.code,
+                name: prevLeaderCity.name,
+                houses: prevLeaderCity.houses,
+                level: prevLeaderCity.level,
+                levelLabel: prevLeaderCity.levelLabel
+              }
+            : null,
+          triggerPlayer: triggerInfo,
+          timestamp: now
+        };
+      }
+      this.currentLeaderCode = newLeader.code;
+    }
+
+    return takeoverEvent;
   }
 
   /**
@@ -232,7 +533,7 @@ export class GameEngine extends EventEmitter {
       switched: Boolean(previousCityCode),
       unchanged: false,
       playersCount: targetCity.playersCount,
-      city: { ...targetCity },
+      city: this._serializeCity(targetCity, now),
       stats: { ...this.stats },
       timestamp: now
     };
@@ -253,7 +554,7 @@ export class GameEngine extends EventEmitter {
   }
 
   /**
-   * Handles a TikTok gift (or simulated gift) and builds houses in the viewer's city.
+   * Handles a TikTok gift (or simulated gift): build, sabotage, or city shield.
    */
   handleGift({
     userId,
@@ -273,45 +574,85 @@ export class GameEngine extends EventEmitter {
     const now = Date.now();
 
     const gift = resolveGift({ giftId, giftName, diamondCount });
+    const action = gift.action || 'build';
 
-    // Determine target city: explicit cityCode -> player's joined city -> auto-assign
-    let targetCode = normalizePlateCode(cityCode);
-    if (targetCode && !CITIES_BY_CODE.has(targetCode)) {
-      targetCode = null;
+    // Auto-start round timer on first gift if configured with a duration
+    if (this.roundDurationSec > 0 && !this.roundTimerRunning && this.roundRemainingSec > 0) {
+      this._startTimerInterval();
+    }
+
+    // Determine sender's city: explicit cityCode -> player's joined city -> auto-assign
+    let senderCityCode = normalizePlateCode(cityCode);
+    if (senderCityCode && !CITIES_BY_CODE.has(senderCityCode)) {
+      senderCityCode = null;
     }
 
     let autoAssigned = false;
     const existingPlayer = this.players.get(resolvedUserId);
 
-    if (!targetCode && existingPlayer) {
-      targetCode = existingPlayer.cityCode;
+    if (!senderCityCode && existingPlayer) {
+      senderCityCode = existingPlayer.cityCode;
     }
 
-    if (!targetCode) {
+    if (!senderCityCode) {
       if (!this.autoAssignOnGift) {
         return null;
       }
-      targetCode = this._pickAutoAssignCityCode();
+      senderCityCode = this._pickAutoAssignCityCode();
       autoAssigned = true;
     }
 
-    // Ensure player is registered to targetCode if they weren't registered yet
     if (!existingPlayer) {
-      const joinedCity = this.cities.get(targetCode);
+      const joinedCity = this.cities.get(senderCityCode);
       joinedCity.playersCount += 1;
       this.players.set(resolvedUserId, {
         userId: resolvedUserId,
         username: cleanUsername,
         nickname: displayNick,
         avatarUrl,
-        cityCode: targetCode,
+        cityCode: senderCityCode,
         joinedAt: now
       });
       this.stats.totalPlayers = this.players.size;
     }
 
-    const city = this.cities.get(targetCode);
-    const housesAdded = gift.houses * safeRepeat;
+    // Dispatch tactical shield or sabotage actions
+    if (action === 'shield') {
+      return this._handleShieldGift({
+        userId: resolvedUserId,
+        username: cleanUsername,
+        nickname: displayNick,
+        avatarUrl,
+        cityCode: senderCityCode,
+        gift,
+        repeatCount: safeRepeat,
+        now
+      });
+    }
+
+    if (action === 'sabotage') {
+      return this._handleSabotageGift({
+        userId: resolvedUserId,
+        username: cleanUsername,
+        nickname: displayNick,
+        avatarUrl,
+        senderCityCode,
+        explicitTargetCode: normalizePlateCode(cityCode),
+        gift,
+        repeatCount: safeRepeat,
+        now
+      });
+    }
+
+    // Standard build flow (with Golden Minute 2x and Team Fire 1.5x multipliers)
+    const city = this.cities.get(senderCityCode);
+    const timerState = this.getTimerState();
+    const teamFireInfo = this._updateTeamFire(city, resolvedUserId, now);
+    const totalMultiplier =
+      (timerState.isGoldenMinute ? 2 : 1) * (teamFireInfo.active ? TEAM_FIRE_MULTIPLIER : 1);
+
+    const baseHouses = gift.houses * safeRepeat;
+    const housesAdded = Math.max(1, Math.round(baseHouses * totalMultiplier));
     const coinsAdded = gift.coins * safeRepeat;
     const previousLevel = city.level;
 
@@ -325,6 +666,13 @@ export class GameEngine extends EventEmitter {
     city.levelKey = nextLevelInfo.key;
     city.levelLabel = nextLevelInfo.label;
     city.buildingTier = nextLevelInfo.buildingTier;
+
+    const mayorChanged = this._updateCityMayor(city, {
+      userId: resolvedUserId,
+      username: cleanUsername,
+      nickname: displayNick,
+      housesAdded
+    });
 
     // Update builder & combo tracking
     let builder = this.builders.get(resolvedUserId);
@@ -364,46 +712,24 @@ export class GameEngine extends EventEmitter {
     this.stats.totalGifts += safeRepeat;
     this._recalculateActiveCities();
 
-    const topCities = this.getTopCities(10);
+    const topCities = this.getTopCities(10, now);
     const topBuilders = this.getTopBuilders(10);
+    const closeRace = this.getCloseRace(topCities);
 
-    // Determine #1 leader takeover
-    const previousLeaderCode = this.currentLeaderCode;
-    const newLeader = topCities.length > 0 && topCities[0].houses > 0 ? topCities[0] : null;
-    let takeoverEvent = null;
-
-    if (newLeader) {
-      if (previousLeaderCode && previousLeaderCode !== newLeader.code) {
-        const prevLeaderCity = this.cities.get(previousLeaderCode);
-        this.stats.takeoverCount += 1;
-        takeoverEvent = {
-          id: ++this.eventSeq,
-          type: 'city:takeover',
-          round: this.round,
-          newLeader: { ...newLeader },
-          previousLeader: prevLeaderCity
-            ? {
-                code: prevLeaderCity.code,
-                name: prevLeaderCity.name,
-                houses: prevLeaderCity.houses,
-                level: prevLeaderCity.level,
-                levelLabel: prevLeaderCity.levelLabel
-              }
-            : null,
-          triggerPlayer: {
-            userId: resolvedUserId,
-            username: cleanUsername,
-            nickname: displayNick,
-            giftName: gift.label,
-            housesAdded
-          },
-          timestamp: now
-        };
-      }
-      this.currentLeaderCode = newLeader.code;
-    }
+    const takeoverEvent = this._detectTakeover(
+      topCities,
+      {
+        userId: resolvedUserId,
+        username: cleanUsername,
+        nickname: displayNick,
+        giftName: gift.label,
+        housesAdded
+      },
+      now
+    );
 
     const visualTier = resolveBuildingTier(housesAdded);
+    const serializedCity = this._serializeCity(city, now);
     const buildEvent = {
       id: ++this.eventSeq,
       type: 'city:build',
@@ -423,17 +749,25 @@ export class GameEngine extends EventEmitter {
         coins: gift.coins,
         houses: gift.houses,
         tier: gift.tier,
-        effect: gift.effect
+        effect: gift.effect,
+        action: 'build'
       },
       repeatCount: safeRepeat,
       housesAdded,
       coinsAdded,
+      multiplier: totalMultiplier,
+      isGoldenMinute: timerState.isGoldenMinute,
+      teamFireActive: teamFireInfo.active,
+      teamFireTriggered: teamFireInfo.triggered,
+      mayorChanged,
       visualTier,
       combo: builder.combo,
       leveledUp: city.level > previousLevel,
-      city: { ...city },
+      city: serializedCity,
       topCities,
       topBuilders,
+      closeRace,
+      timer: timerState,
       stats: { ...this.stats },
       timestamp: now
     };
@@ -449,6 +783,7 @@ export class GameEngine extends EventEmitter {
       giftLabel: gift.label,
       giftEmoji: gift.emoji,
       housesAdded,
+      multiplier: totalMultiplier,
       visualTier,
       combo: builder.combo,
       autoAssigned,
@@ -461,10 +796,10 @@ export class GameEngine extends EventEmitter {
         type: 'takeover',
         username: cleanUsername,
         nickname: displayNick,
-        cityCode: newLeader.code,
-        cityName: newLeader.name,
+        cityCode: takeoverEvent.newLeader.code,
+        cityName: takeoverEvent.newLeader.name,
         previousCityName: takeoverEvent.previousLeader?.name || null,
-        houses: newLeader.houses,
+        houses: takeoverEvent.newLeader.houses,
         timestamp: now
       });
     }
@@ -477,12 +812,217 @@ export class GameEngine extends EventEmitter {
     return { buildEvent, takeoverEvent };
   }
 
+  _handleShieldGift({ userId, username, nickname, avatarUrl, cityCode, gift, repeatCount, now }) {
+    const city = this.cities.get(cityCode);
+    const addedMs = (gift.shieldSeconds || 30) * 1000 * repeatCount;
+    const baseTime = Math.max(now, city.shieldUntil || 0);
+    city.shieldUntil = Math.min(now + MAX_SHIELD_DURATION_MS, baseTime + addedMs);
+
+    const coinsAdded = gift.coins * repeatCount;
+    city.coins += coinsAdded;
+    this.stats.totalCoins += coinsAdded;
+    this.stats.totalGifts += repeatCount;
+    this.stats.shieldCount += 1;
+
+    const topCities = this.getTopCities(10, now);
+    const topBuilders = this.getTopBuilders(10);
+    const closeRace = this.getCloseRace(topCities);
+    const serializedCity = this._serializeCity(city, now);
+
+    const shieldEvent = {
+      id: ++this.eventSeq,
+      type: 'city:shield',
+      round: this.round,
+      userId,
+      username,
+      nickname,
+      avatarUrl,
+      cityCode: city.code,
+      cityName: city.name,
+      gift: {
+        id: gift.id,
+        name: gift.name,
+        label: gift.label,
+        emoji: gift.emoji,
+        coins: gift.coins,
+        action: 'shield'
+      },
+      repeatCount,
+      shieldSeconds: serializedCity.shieldRemainingSec,
+      city: serializedCity,
+      topCities,
+      topBuilders,
+      closeRace,
+      stats: { ...this.stats },
+      timestamp: now
+    };
+
+    this._pushRecentEvent({
+      id: shieldEvent.id,
+      type: 'shield',
+      username,
+      nickname,
+      cityCode: city.code,
+      cityName: city.name,
+      giftLabel: gift.label,
+      giftEmoji: gift.emoji,
+      shieldSeconds: serializedCity.shieldRemainingSec,
+      timestamp: now
+    });
+
+    this.emit('city:shield', shieldEvent);
+    return { buildEvent: shieldEvent, shieldEvent, takeoverEvent: null };
+  }
+
+  _handleSabotageGift({
+    userId,
+    username,
+    nickname,
+    avatarUrl,
+    senderCityCode,
+    explicitTargetCode,
+    gift,
+    repeatCount,
+    now
+  }) {
+    const currentTop = this.getTopCities(5, now).filter((c) => c.houses > 0);
+    let targetCode = explicitTargetCode && CITIES_BY_CODE.has(explicitTargetCode)
+      ? explicitTargetCode
+      : null;
+
+    if (!targetCode) {
+      if (currentTop.length > 0) {
+        // Attack #1 leader unless sender's own city is #1 and there is a #2 challenger
+        if (currentTop[0].code === senderCityCode && currentTop.length > 1) {
+          targetCode = currentTop[1].code;
+        } else {
+          targetCode = currentTop[0].code;
+        }
+      } else {
+        targetCode = senderCityCode;
+      }
+    }
+
+    const targetCity = this.cities.get(targetCode);
+    const coinsAdded = gift.coins * repeatCount;
+    this.stats.totalCoins += coinsAdded;
+    this.stats.totalGifts += repeatCount;
+    this.stats.sabotageCount += 1;
+
+    const blocked = targetCity.shieldUntil > now;
+    let damage = 0;
+
+    if (!blocked && targetCity.houses > 0) {
+      damage = Math.min(targetCity.houses, gift.houses * repeatCount);
+      targetCity.houses = Math.max(0, targetCity.houses - damage);
+      this.stats.totalHouses = Math.max(0, this.stats.totalHouses - damage);
+
+      const nextLevelInfo = getCityLevel(targetCity.houses);
+      targetCity.level = nextLevelInfo.level;
+      targetCity.levelKey = nextLevelInfo.key;
+      targetCity.levelLabel = nextLevelInfo.label;
+      targetCity.buildingTier = nextLevelInfo.buildingTier;
+      this._recalculateActiveCities();
+    }
+
+    const topCities = this.getTopCities(10, now);
+    const topBuilders = this.getTopBuilders(10);
+    const closeRace = this.getCloseRace(topCities);
+
+    const takeoverEvent = !blocked
+      ? this._detectTakeover(
+          topCities,
+          {
+            userId,
+            username,
+            nickname,
+            giftName: gift.label,
+            housesAdded: -damage
+          },
+          now
+        )
+      : null;
+
+    const sabotageEvent = {
+      id: ++this.eventSeq,
+      type: 'city:sabotage',
+      round: this.round,
+      userId,
+      username,
+      nickname,
+      avatarUrl,
+      attackerCityCode: senderCityCode,
+      cityCode: targetCity.code,
+      cityName: targetCity.name,
+      gift: {
+        id: gift.id,
+        name: gift.name,
+        label: gift.label,
+        emoji: gift.emoji,
+        coins: gift.coins,
+        houses: gift.houses,
+        effect: gift.effect,
+        action: 'sabotage'
+      },
+      repeatCount,
+      damage,
+      blocked,
+      city: this._serializeCity(targetCity, now),
+      topCities,
+      topBuilders,
+      closeRace,
+      stats: { ...this.stats },
+      timestamp: now
+    };
+
+    this._pushRecentEvent({
+      id: sabotageEvent.id,
+      type: 'sabotage',
+      username,
+      nickname,
+      cityCode: targetCity.code,
+      cityName: targetCity.name,
+      giftLabel: gift.label,
+      giftEmoji: gift.emoji,
+      damage,
+      blocked,
+      timestamp: now
+    });
+
+    if (takeoverEvent) {
+      this._pushRecentEvent({
+        id: takeoverEvent.id,
+        type: 'takeover',
+        username,
+        nickname,
+        cityCode: takeoverEvent.newLeader.code,
+        cityName: takeoverEvent.newLeader.name,
+        previousCityName: takeoverEvent.previousLeader?.name || null,
+        houses: takeoverEvent.newLeader.houses,
+        timestamp: now
+      });
+    }
+
+    this.emit('city:sabotage', sabotageEvent);
+    if (takeoverEvent) {
+      this.emit('city:takeover', takeoverEvent);
+    }
+
+    return { buildEvent: sabotageEvent, sabotageEvent, takeoverEvent };
+  }
+
   /**
    * Resets the current round, clears city houses & leaderboards, and increments round number.
    */
   resetRound() {
+    this._stopTimerInterval();
+    if (this._nextRoundTimeout) {
+      clearTimeout(this._nextRoundTimeout);
+      this._nextRoundTimeout = null;
+    }
     this.round += 1;
     this.startedAt = Date.now();
+    this.roundRemainingSec = this.roundDurationSec;
     this._initRoundState();
     const snapshot = this.getSnapshot();
     this.emit('round:reset', snapshot);
@@ -493,18 +1033,25 @@ export class GameEngine extends EventEmitter {
    * Returns a complete JSON-serializable state snapshot for HTTP & WebSocket sync.
    */
   getSnapshot(extra = {}) {
+    const now = Date.now();
     const citiesObj = {};
     for (const [code, city] of this.cities.entries()) {
-      citiesObj[code] = { ...city };
+      citiesObj[code] = this._serializeCity(city, now);
     }
+
+    const topCities = this.getTopCities(10, now);
 
     return {
       round: this.round,
       startedAt: this.startedAt,
       leaderCode: this.currentLeaderCode,
       cities: citiesObj,
-      topCities: this.getTopCities(10),
+      topCities,
       topBuilders: this.getTopBuilders(10),
+      closeRace: this.getCloseRace(topCities),
+      timer: this.getTimerState(),
+      winStreak: { ...this.winStreak },
+      lastRoundSummary: this.lastRoundSummary,
       recentEvents: this.recentEvents.slice(0, 25),
       stats: { ...this.stats },
       giftCatalog: GIFT_CATALOG,

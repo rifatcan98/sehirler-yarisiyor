@@ -194,6 +194,17 @@ export class GameWSClient {
     });
   }
 
+  configureTimer({ durationSec, running, finishNow } = {}) {
+    const payload = {};
+    if (durationSec !== undefined) payload.durationSec = Number(durationSec);
+    if (typeof running === "boolean") payload.running = running;
+    if (finishNow === true) payload.finishNow = true;
+    return this._requestJson("/api/game/timer", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
   resetGame() {
     return this._requestJson("/api/game/reset", {
       method: "POST",

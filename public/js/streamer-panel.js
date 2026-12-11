@@ -23,6 +23,8 @@ export class StreamerPanel {
     this.drawerOpen = false;
     this.botEnabled = false;
     this.botSpeed = "normal";
+    this.timerRunning = false;
+    this.timerDurationSec = 300;
     this.resetArmed = false;
     this.resetArmTimer = null;
 
@@ -58,6 +60,10 @@ export class StreamerPanel {
       inputSimGiftCity: document.getElementById("input-sim-gift-city"),
       selectSimGiftId: document.getElementById("select-sim-gift-id"),
       inputSimGiftCount: document.getElementById("input-sim-gift-count"),
+
+      controlTimerDuration: document.getElementById("control-timer-duration"),
+      btnTimerToggle: document.getElementById("btn-timer-toggle"),
+      btnTimerFinish: document.getElementById("btn-timer-finish"),
 
       controlLayout: document.getElementById("control-layout"),
       controlBg: document.getElementById("control-bg"),
@@ -247,6 +253,36 @@ export class StreamerPanel {
       }
     });
 
+    // Round Timer duration, start/pause, and finish controls
+    this.el.controlTimerDuration?.querySelectorAll("[data-set-duration]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const sec = Number(btn.getAttribute("data-set-duration") || 0);
+        try {
+          const res = await this.wsClient.configureTimer({ durationSec: sec });
+          if (res?.timer) this.syncTimer(res.timer);
+        } catch {
+          // ignore
+        }
+      });
+    });
+
+    this.el.btnTimerToggle?.addEventListener("click", async () => {
+      try {
+        const res = await this.wsClient.configureTimer({ running: !this.timerRunning });
+        if (res?.timer) this.syncTimer(res.timer);
+      } catch {
+        // ignore
+      }
+    });
+
+    this.el.btnTimerFinish?.addEventListener("click", async () => {
+      try {
+        await this.wsClient.configureTimer({ finishNow: true });
+      } catch {
+        // ignore
+      }
+    });
+
     // Round Reset (2-click safety confirmation so streamers never reset accidentally)
     this.el.btnGameReset?.addEventListener("click", async () => {
       if (!this.resetArmed) {
@@ -399,6 +435,22 @@ export class StreamerPanel {
       disconnected: "TikTok yayını bağlı değil (Demo modu kullanılabilir).",
     };
     this._setTikTokMessage(statusMap[tiktok.state] || statusMap.disconnected, tiktok.state === "error");
+  }
+
+  syncTimer(timer) {
+    if (!timer) return;
+    this.timerRunning = Boolean(timer.running);
+    this.timerDurationSec = Number(timer.durationSec ?? 300);
+
+    this.el.controlTimerDuration?.querySelectorAll("[data-set-duration]").forEach((btn) => {
+      const val = Number(btn.getAttribute("data-set-duration"));
+      btn.classList.toggle("is-active", val === this.timerDurationSec);
+    });
+
+    if (this.el.btnTimerToggle) {
+      this.el.btnTimerToggle.disabled = this.timerDurationSec <= 0;
+      this.el.btnTimerToggle.textContent = this.timerRunning ? "Süreyi Duraklat" : "Süreyi Başlat";
+    }
   }
 
   _setTikTokMessage(message, isError) {

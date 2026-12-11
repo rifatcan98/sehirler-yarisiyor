@@ -1135,3 +1135,228 @@ body[data-layout="9x16"] .stat-value,
   opacity: 1;
   transform: translate(-50%, 0);
 }
+
+/* ==========================================================================
+   v1.1 COMPETITION PACK: Timer, 2x Golden Minute, Close-Race, Champion,
+   Mayor/Fire/Shield Tags, Sabotage & Shield Activity Items
+   ========================================================================== */
+
+.stat-chip--timer {
+  border-color: rgba(224, 168, 46, 0.35);
+}
+
+.stat-chip--timer.is-golden {
+  background: rgba(224, 168, 46, 0.22);
+  border-color: var(--tier-4-gold, #e0a82e);
+  box-shadow: 0 0 0 1px rgba(224, 168, 46, 0.45);
+}
+
+.stat-chip--timer.is-golden .stat-value {
+  color: #ffd369;
+}
+
+.golden-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: #e0a82e;
+  color: #0b1622;
+  white-space: nowrap;
+}
+
+.close-race-banner {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 42;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(153, 27, 27, 0.94);
+  border: 1px solid rgba(248, 113, 113, 0.72);
+  color: #fef2f2;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+  pointer-events: none;
+  max-width: min(92vw, 560px);
+  text-align: center;
+}
+
+.close-race-banner[hidden] {
+  display: none;
+}
+
+.close-race-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fca5a5;
+  flex-shrink: 0;
+  animation: closeRacePulse 1.1s ease-in-out infinite;
+}
+
+@keyframes closeRacePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.75); }
+}
+
+.champion-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  background: rgba(7, 15, 24, 0.78);
+  padding: 16px;
+}
+
+.champion-overlay[hidden] {
+  display: none;
+}
+
+.champion-card {
+  width: min(92vw, 420px);
+  padding: 28px 24px;
+  border-radius: 16px;
+  background: #0d1927;
+  border: 2px solid #e0a82e;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.65);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.champion-kicker {
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #ffd369;
+  text-transform: uppercase;
+}
+
+.champion-city {
+  margin: 0;
+  font-family: var(--font-display, "Plus Jakarta Sans", sans-serif);
+  font-size: 2rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.champion-houses {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #e0a82e;
+}
+
+.champion-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.champion-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.champion-countdown {
+  margin: 6px 0 0;
+  font-size: 0.82rem;
+  color: #94a3b8;
+}
+
+/* Status tags inside Top Cities leaderboard */
+.status-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.status-tag--fire {
+  background: rgba(234, 88, 12, 0.24);
+  color: #fdba74;
+  border: 1px solid rgba(251, 146, 60, 0.45);
+}
+
+.status-tag--shield {
+  background: rgba(14, 165, 233, 0.22);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+}
+
+.status-tag--win {
+  background: rgba(224, 168, 46, 0.2);
+  color: #ffd369;
+  border: 1px solid rgba(224, 168, 46, 0.45);
+}
+
+.mayor-tag {
+  font-size: 0.7rem;
+  color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 120px;
+}
+
+.tier-badge--sabotage {
+  background: rgba(220, 38, 38, 0.22);
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.tier-badge--shield {
+  background: rgba(14, 165, 233, 0.22);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.activity-item--sabotage {
+  border-left: 3px solid #ef4444;
+  background: rgba(220, 38, 38, 0.12);
+}
+
+.activity-item--sabotage .activity-badge {
+  background: rgba(220, 38, 38, 0.28);
+  color: #fecaca;
+}
+
+.activity-item--shield {
+  border-left: 3px solid #38bdf8;
+  background: rgba(14, 165, 233, 0.12);
+}
+
+.activity-item--shield .activity-badge {
+  background: rgba(14, 165, 233, 0.28);
+  color: #bae6fd;
+}
+
+[data-layout="9x16"] .close-race-banner {
+  top: calc(12.5dvh + 54px);
+  font-size: 0.72rem;
+  padding: 5px 10px;
+}

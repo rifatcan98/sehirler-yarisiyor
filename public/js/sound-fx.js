@@ -125,6 +125,50 @@ export class SoundFX {
     }
   }
 
+  /**
+   * Low rumble/strike sound for sabotage attacks (or metallic ping if blocked by shield).
+   */
+  playSabotage(blocked = false) {
+    if (!this.enabled) return;
+    const ctx = this._ensureContext();
+    if (!ctx || ctx.state !== "running") return;
+
+    const t = ctx.currentTime;
+    if (blocked) {
+      this._playChordNote(ctx, 880, t, 0.14, 0.08);
+      this._playChordNote(ctx, 1174.66, t + 0.06, 0.22, 0.07);
+      return;
+    }
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(190, t);
+    osc.frequency.exponentialRampToValueAtTime(58, t + 0.34);
+
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.09, t + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.38);
+  }
+
+  /**
+   * Crisp rising chime when a city activates a protective shield.
+   */
+  playShield() {
+    if (!this.enabled) return;
+    const ctx = this._ensureContext();
+    if (!ctx || ctx.state !== "running") return;
+
+    const t = ctx.currentTime;
+    this._playChordNote(ctx, 587.33, t, 0.16, 0.07);
+    this._playChordNote(ctx, 880, t + 0.08, 0.26, 0.08);
+  }
+
   _playChordNote(ctx, freq, startTime, duration, peakGain) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();

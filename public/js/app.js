@@ -83,6 +83,7 @@ function bootstrap() {
           hud.syncState(data);
           streamerPanel?.syncSimulation(data?.simulation);
           streamerPanel?.syncTikTok(data?.tiktok);
+          streamerPanel?.syncTimer?.(data?.timer);
           break;
 
         case "player:join":
@@ -98,13 +99,46 @@ function bootstrap() {
           if (data?.stats) hud.updateStats(data.stats, data.round);
           if (Array.isArray(data?.topCities)) hud.renderTopCities(data.topCities);
           if (Array.isArray(data?.topBuilders)) hud.renderTopBuilders(data.topBuilders);
+          if ("closeRace" in (data || {})) hud.updateCloseRace(data.closeRace);
+          if (data?.timer) {
+            hud.updateTimer(data.timer);
+            streamerPanel?.syncTimer?.(data.timer);
+          }
           hud.prependActivity({ ...data, type: "city:build" });
           soundFx.playBuild(Number(data?.housesAdded ?? 1));
+          break;
+
+        case "city:sabotage":
+          mapRenderer.handleCitySabotage?.(data);
+          if (data?.stats) hud.updateStats(data.stats, data.round);
+          if (Array.isArray(data?.topCities)) hud.renderTopCities(data.topCities);
+          if (Array.isArray(data?.topBuilders)) hud.renderTopBuilders(data.topBuilders);
+          if ("closeRace" in (data || {})) hud.updateCloseRace(data.closeRace);
+          hud.prependActivity({ ...data, type: "city:sabotage" });
+          soundFx.playSabotage?.(Boolean(data?.blocked));
+          break;
+
+        case "city:shield":
+          mapRenderer.handleCityShield?.(data);
+          if (data?.stats) hud.updateStats(data.stats, data.round);
+          if (Array.isArray(data?.topCities)) hud.renderTopCities(data.topCities);
+          hud.prependActivity({ ...data, type: "city:shield" });
+          soundFx.playShield?.();
           break;
 
         case "city:takeover":
           hud.showTakeoverBanner(data);
           hud.prependActivity({ ...data, type: "city:takeover" });
+          soundFx.playTakeover();
+          break;
+
+        case "timer:tick":
+          hud.updateTimer(data);
+          streamerPanel?.syncTimer?.(data);
+          break;
+
+        case "round:ended":
+          hud.showRoundChampion(data);
           soundFx.playTakeover();
           break;
 

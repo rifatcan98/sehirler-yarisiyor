@@ -10,7 +10,7 @@ import { DemoSimulator, SIMULATOR_SPEEDS } from './simulator.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 
 /**
  * Creates and wires the Express HTTP server, WebSocket server,
@@ -75,6 +75,22 @@ export function createAppServer(options = {}) {
 
   engine.on('city:takeover', (event) => {
     broadcast('city:takeover', event);
+  });
+
+  engine.on('city:sabotage', (event) => {
+    broadcast('city:sabotage', event);
+  });
+
+  engine.on('city:shield', (event) => {
+    broadcast('city:shield', event);
+  });
+
+  engine.on('timer:tick', (timerState) => {
+    broadcast('timer:tick', timerState);
+  });
+
+  engine.on('round:ended', (summary) => {
+    broadcast('round:ended', summary);
   });
 
   engine.on('round:reset', () => {
@@ -221,6 +237,16 @@ export function createAppServer(options = {}) {
     return res.json({ ok: true, simulation: status });
   });
 
+  app.post('/api/game/timer', (req, res) => {
+    const { durationSec, running, finishNow } = req.body || {};
+    const result = engine.configureRoundTimer({ durationSec, running, finishNow });
+    res.json({
+      ok: true,
+      timer: engine.getTimerState(),
+      result
+    });
+  });
+
   app.post('/api/game/reset', (_req, res) => {
     simulator.joinedUsers.clear();
     const state = engine.resetRound();
@@ -235,6 +261,7 @@ export function createAppServer(options = {}) {
   });
 
   async function close() {
+    engine.destroy();
     simulator.stop();
     await tiktok.disconnect({ silent: true });
     for (const client of wss.clients) {

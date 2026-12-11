@@ -47,10 +47,23 @@ export class HudController {
       statRound: document.getElementById("stat-round"),
       statTotalHouses: document.getElementById("stat-total-houses"),
       statActivePlayers: document.getElementById("stat-active-players"),
+      statTimerChip: document.getElementById("stat-timer-chip"),
+      statTimer: document.getElementById("stat-timer"),
+      goldenBadge: document.getElementById("golden-badge"),
 
       takeoverBanner: document.getElementById("takeover-banner"),
       takeoverCityName: document.getElementById("takeover-city-name"),
       takeoverDetail: document.getElementById("takeover-detail"),
+
+      closeRaceBanner: document.getElementById("close-race-banner"),
+      closeRaceText: document.getElementById("close-race-text"),
+
+      championOverlay: document.getElementById("champion-overlay"),
+      championCity: document.getElementById("champion-city"),
+      championHouses: document.getElementById("champion-houses"),
+      championMvp: document.getElementById("champion-mvp"),
+      championStreak: document.getElementById("champion-streak"),
+      championCountdown: document.getElementById("champion-next-countdown"),
 
       podiumCities: [
         document.getElementById("podium-city-1"),
@@ -77,6 +90,8 @@ export class HudController {
 
     this.prevCityRanks = new Map();
     this.takeoverTimer = null;
+    this.championTimer = null;
+    this.championCountdownInterval = null;
     this.transportStatus = "connecting";
     this.tiktokStatus = { state: "disconnected", username: "", message: "" };
     this.simEnabled = false;
@@ -119,7 +134,10 @@ export class HudController {
   syncState(state) {
     if (!state) return;
 
+    this.hideRoundChampion();
     this.updateStats(state.stats, state.round);
+    this.updateTimer(state.timer);
+    this.updateCloseRace(state.closeRace || null);
     this.renderTopCities(state.topCities || []);
     this.renderTopBuilders(state.topBuilders || []);
 
@@ -246,6 +264,10 @@ export class HudController {
         const badgeClass = rank <= 3 ? ` rank-badge--${rank}` : "";
         const overtakeClass = improved ? " is-overtake" : "";
         const deltaHtml = improved ? `<span class="rank-delta" aria-label="Yükseldi">▲</span>` : "";
+        const fireHtml = city.teamFireActive ? `<span class="status-tag status-tag--fire" title="Takım Kombo Ateşi (1.5x)">🔥 1.5x</span>` : "";
+        const shieldHtml = city.shieldActive ? `<span class="status-tag status-tag--shield" title="Kalkan Aktif">🛡️</span>` : "";
+        const winsHtml = Number(city.wins || 0) > 0 ? `<span class="status-tag status-tag--win" title="Tur Şampiyonluğu">🏆${formatNum(city.wins)}</span>` : "";
+        const mayorHtml = city.mayor?.username ? `<span class="mayor-tag" title="Şehir Lideri">👑 @${escapeHtml(city.mayor.username)}</span>` : "";
 
         return `
           <li class="leaderboard-row${rankClass}${overtakeClass}" data-code="${escapeHtml(code)}">
@@ -253,11 +275,12 @@ export class HudController {
             <div class="city-info">
               <div class="city-name">
                 <span>${escapeHtml(city.name)}</span>
-                ${deltaHtml}
+                ${deltaHtml}${fireHtml}${shieldHtml}${winsHtml}
               </div>
               <div class="city-meta">
                 <span class="tier-badge tier-badge--t${tier.tier}">${escapeHtml(city.levelLabel || tier.label)}</span>
                 <span class="tabular-num">${formatNum(city.playersCount ?? city.players ?? 0)} oyuncu</span>
+                ${mayorHtml}
               </div>
               <div class="progress-track" aria-hidden="true">
                 <div class="progress-fill" style="width:${pct}%"></div>
@@ -382,6 +405,36 @@ export class HudController {
       return li;
     }
 
+    if (type === "city:sabotage" || type === "sabotage") {
+      li.className = "activity-item activity-item--sabotage";
+      const user = evt.nickname || evt.username || "İzleyici";
+      const cityName = evt.cityName || evt.city?.name || "";
+      const giftLabel = evt.gift?.label || evt.giftLabel || "Sabotaj";
+      const blocked = Boolean(evt.blocked);
+      const damage = Number(evt.damage || 0);
+      li.innerHTML = `
+        <span class="activity-user">@${escapeHtml(user)}</span>
+        <span class="activity-text">${escapeHtml(cityName)} · ${escapeHtml(giftLabel)}${blocked ? " (Kalkan engelledi!)" : ""}</span>
+        <span class="activity-badge tabular-num">${blocked ? "🛡️ ENGEL" : `-${formatNum(damage)} Ev`}</span>
+        <span class="activity-time tabular-num">${escapeHtml(timeStr)}</span>
+      `;
+      return li;
+    }
+
+    if (type === "city:shield" || type === "shield") {
+      li.className = "activity-item activity-item--shield";
+      const user = evt.nickname || evt.username || "İzleyici";
+      const cityName = evt.cityName || evt.city?.name || "";
+      const sec = Number(evt.shieldSeconds || 30);
+      li.innerHTML = `
+        <span class="activity-user">@${escapeHtml(user)}</span>
+        <span class="activity-text">${escapeHtml(cityName)} kalkanla koruma altına alındı!</span>
+        <span class="activity-badge tabular-num">🛡️ ${formatNum(sec)}sn</span>
+        <span class="activity-time tabular-num">${escapeHtml(timeStr)}</span>
+      `;
+      return li;
+    }
+
     // Default: city:build / gift
     li.className = "activity-item activity-item--gift";
     const user = evt.nickname || evt.username || "İzleyici";
@@ -389,9 +442,10 @@ export class HudController {
     const housesAdded = Number(evt.housesAdded ?? evt.delta ?? 1);
     const giftLabel = evt.gift?.label || evt.gift?.name || evt.giftName || "Hediye";
     const comboStr = evt.combo && evt.combo > 1 ? ` ×${evt.combo}` : "";
+    const multStr = evt.multiplier && evt.multiplier > 1 ? ` (${evt.multiplier}x!)` : "";
     li.innerHTML = `
       <span class="activity-user">@${escapeHtml(user)}</span>
-      <span class="activity-text">${escapeHtml(cityName)} · ${escapeHtml(giftLabel)}${escapeHtml(comboStr)}</span>
+      <span class="activity-text">${escapeHtml(cityName)} · ${escapeHtml(giftLabel)}${escapeHtml(comboStr)}${escapeHtml(multStr)}</span>
       <span class="activity-badge tabular-num">+${formatNum(housesAdded)} Ev</span>
       <span class="activity-time tabular-num">${escapeHtml(timeStr)}</span>
     `;
@@ -406,6 +460,16 @@ export class HudController {
     if (type === "city:takeover" || type === "takeover") {
       const leaderName = evt.newLeader?.name || evt.cityName || "";
       el.textContent = `Liderlik Değişti! ${leaderName} #1 sıraya yükseldi!`;
+    } else if (type === "city:sabotage" || type === "sabotage") {
+      const user = evt.nickname || evt.username || "İzleyici";
+      const cityName = evt.cityName || evt.city?.name || "";
+      el.textContent = evt.blocked
+        ? `🛡️ ${cityName} kalkanı @${user} saldırısını engelledi!`
+        : `⛈️ @${user} → ${cityName}'a -${formatNum(evt.damage || 0)} Ev sabotaj yaptı!`;
+    } else if (type === "city:shield" || type === "shield") {
+      const user = evt.nickname || evt.username || "İzleyici";
+      const cityName = evt.cityName || evt.city?.name || "";
+      el.textContent = `🛡️ @${user} → ${cityName} için kalkan açtı!`;
     } else if (type === "player:join" || type === "join") {
       const user = evt.nickname || evt.username || "İzleyici";
       const cityName = evt.cityName || evt.city?.name || "";
@@ -415,6 +479,96 @@ export class HudController {
       const cityName = evt.cityName || evt.city?.name || "";
       const housesAdded = Number(evt.housesAdded ?? evt.delta ?? 1);
       el.textContent = `@${user} → ${cityName}'a +${formatNum(housesAdded)} Ev kurdu!`;
+    }
+  }
+
+  updateTimer(timer) {
+    if (!timer || !this.el.statTimer) return;
+    const duration = Number(timer.durationSec || 0);
+    const remaining = Math.max(0, Number(timer.remainingSec || 0));
+
+    if (duration <= 0) {
+      this.el.statTimer.textContent = "∞";
+    } else {
+      const mins = Math.floor(remaining / 60);
+      const secs = remaining % 60;
+      this.el.statTimer.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+
+    const isGolden = Boolean(timer.isGoldenMinute);
+    if (this.el.statTimerChip) {
+      this.el.statTimerChip.classList.toggle("is-golden", isGolden);
+    }
+    if (this.el.goldenBadge) {
+      this.el.goldenBadge.hidden = !isGolden;
+    }
+  }
+
+  updateCloseRace(closeRace) {
+    const banner = this.el.closeRaceBanner;
+    const textEl = this.el.closeRaceText;
+    if (!banner || !textEl) return;
+
+    if (!closeRace || !closeRace.leader || !closeRace.challenger) {
+      banner.hidden = true;
+      banner.classList.remove("is-visible");
+      return;
+    }
+
+    const gap = Number(closeRace.gap || 0);
+    textEl.textContent =
+      gap === 0
+        ? `BERABERE! ${closeRace.leader.name} ve ${closeRace.challenger.name} kafa kafaya (${formatNum(closeRace.leader.houses)} Ev)!`
+        : `KRİTİK FARK! ${closeRace.challenger.name}, ${closeRace.leader.name}'a sadece ${formatNum(gap)} Ev uzaklıkta!`;
+    banner.hidden = false;
+    banner.classList.add("is-visible");
+  }
+
+  showRoundChampion(summary) {
+    const overlay = this.el.championOverlay;
+    if (!overlay || !summary) return;
+
+    const champName = summary.champion?.name || "Kazanan Yok";
+    const champHouses = summary.champion ? `${formatNum(summary.champion.houses)} Ev` : "0 Ev";
+    const mvpName = summary.mvp ? `MVP: @${summary.mvp.nickname || summary.mvp.username}` : "MVP: —";
+    const streakCount = Number(summary.winStreak?.count || 0);
+    const streakText = streakCount > 1 ? `🔥 ${streakCount} Tur Seri` : "🏆 Tur Şampiyonu";
+
+    if (this.el.championCity) this.el.championCity.textContent = champName;
+    if (this.el.championHouses) this.el.championHouses.textContent = champHouses;
+    if (this.el.championMvp) this.el.championMvp.textContent = mvpName;
+    if (this.el.championStreak) this.el.championStreak.textContent = streakText;
+
+    let left = Math.max(1, Number(summary.nextRoundInSec || 10));
+    if (this.el.championCountdown) {
+      this.el.championCountdown.textContent = `Yeni tur ${left} sn içinde başlıyor...`;
+    }
+
+    overlay.hidden = false;
+    overlay.classList.add("is-visible");
+
+    clearInterval(this.championCountdownInterval);
+    this.championCountdownInterval = setInterval(() => {
+      left = Math.max(0, left - 1);
+      if (this.el.championCountdown) {
+        this.el.championCountdown.textContent =
+          left > 0 ? `Yeni tur ${left} sn içinde başlıyor...` : "Yeni tur başlıyor...";
+      }
+      if (left <= 0) clearInterval(this.championCountdownInterval);
+    }, 1000);
+
+    clearTimeout(this.championTimer);
+    this.championTimer = setTimeout(() => {
+      this.hideRoundChampion();
+    }, (Number(summary.nextRoundInSec || 10) + 1) * 1000);
+  }
+
+  hideRoundChampion() {
+    clearTimeout(this.championTimer);
+    clearInterval(this.championCountdownInterval);
+    if (this.el.championOverlay) {
+      this.el.championOverlay.classList.remove("is-visible");
+      this.el.championOverlay.hidden = true;
     }
   }
 

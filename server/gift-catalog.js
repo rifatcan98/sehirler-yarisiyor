@@ -121,7 +121,45 @@ export const GIFT_CATALOG = Object.freeze([
     coins: 44999,
     houses: 250,
     tier: 'anit',
-    effect: 'epic'
+    effect: 'epic',
+    action: 'build'
+  },
+  {
+    id: 'storm',
+    tiktokIds: [6064],
+    name: 'Storm',
+    label: 'Fırtına',
+    emoji: '⛈️',
+    coins: 15,
+    houses: 5,
+    tier: 'sabotage',
+    effect: 'sabotage',
+    action: 'sabotage'
+  },
+  {
+    id: 'shield',
+    tiktokIds: [6104],
+    name: 'Shield',
+    label: 'Kalkan',
+    emoji: '🛡️',
+    coins: 30,
+    houses: 0,
+    shieldSeconds: 30,
+    tier: 'shield',
+    effect: 'shield',
+    action: 'shield'
+  },
+  {
+    id: 'meteor',
+    tiktokIds: [7032],
+    name: 'Meteor',
+    label: 'Meteor',
+    emoji: '☄️',
+    coins: 100,
+    houses: 25,
+    tier: 'sabotage',
+    effect: 'meteor',
+    action: 'sabotage'
   }
 ]);
 
@@ -188,6 +226,7 @@ export function resolveGift({ giftId, giftName, diamondCount } = {}) {
     coins,
     houses,
     tier,
-    effect
+    effect,
+    action: 'build'
   };
 }
