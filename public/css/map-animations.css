@@ -1,0 +1,338 @@
+/* ==========================================================================
+   Şehirler Yarışıyor — SVG Map Choropleth & GPU-Composited Animations
+   Owned by: style-dev
+   ========================================================================== */
+
+/* === TURKEY 81-PROVINCE SVG STAGE === */
+#turkey-map-svg,
+.turkey-map-svg {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  display: block;
+  overflow: visible;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.map-provinces {
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.48));
+}
+
+/* Province Base Path */
+.province-path {
+  fill: var(--city-t0-fill);
+  stroke: var(--city-t0-stroke);
+  stroke-width: 0.85;
+  stroke-linejoin: round;
+  cursor: pointer;
+  transition: fill 260ms ease, stroke 200ms ease, stroke-width 180ms ease;
+}
+
+.province-path:hover,
+.province-path:focus-visible,
+.province-path.is-active {
+  stroke: var(--text-primary);
+  stroke-width: 1.65;
+  outline: none;
+}
+
+/* === ARCHITECTURAL TIER CHOROPLETH FILLS === */
+.province-path[data-tier="0"],
+.province-path.tier-0 {
+  fill: var(--city-t0-fill);
+  stroke: var(--city-t0-stroke);
+}
+
+.province-path[data-tier="1"],
+.province-path.tier-1 {
+  fill: var(--city-t1-fill);
+  stroke: var(--city-t1-stroke);
+}
+
+.province-path[data-tier="2"],
+.province-path.tier-2 {
+  fill: var(--city-t2-fill);
+  stroke: var(--city-t2-stroke);
+}
+
+.province-path[data-tier="3"],
+.province-path.tier-3 {
+  fill: var(--city-t3-fill);
+  stroke: var(--city-t3-stroke);
+}
+
+.province-path[data-tier="4"],
+.province-path.tier-4 {
+  fill: var(--city-t4-fill);
+  stroke: var(--city-t4-stroke);
+}
+
+.province-path[data-tier="5"],
+.province-path.tier-5 {
+  fill: var(--city-t5-fill);
+  stroke: var(--city-t5-stroke);
+}
+
+/* === TOP 3 LEADER RIM HALOS === */
+.province-path[data-rank="1"],
+.province-path.is-rank-1 {
+  stroke: var(--city-t4-accent);
+  stroke-width: 2.1;
+}
+
+.province-path[data-rank="2"],
+.province-path.is-rank-2 {
+  stroke: var(--rank-silver);
+  stroke-width: 1.6;
+}
+
+.province-path[data-rank="3"],
+.province-path.is-rank-3 {
+  stroke: var(--rank-bronze);
+  stroke-width: 1.5;
+}
+
+/* === SVG MARKERS, LABELS & CROWNS === */
+.map-ripples,
+.map-markers,
+.map-labels {
+  pointer-events: none;
+}
+
+.building-marker,
+.building-marker-inner {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.building-marker-inner.is-pop,
+.building-marker.is-pop,
+.building-marker.is-pop .building-marker-inner {
+  animation: housePopIn 280ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.building-count-pill rect {
+  fill: rgba(11, 22, 34, 0.92);
+  stroke: rgba(148, 179, 209, 0.42);
+  stroke-width: 0.9;
+}
+
+.building-count-pill text {
+  fill: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.crown-marker {
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: crownShimmer 2.8s ease-in-out infinite;
+}
+
+/* Smart Progressive Province Labels with Dark Halo */
+.province-label {
+  fill: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--bg-sea-deep);
+  stroke-width: 3.2px;
+  stroke-linejoin: round;
+}
+
+.province-label--leader {
+  fill: var(--city-t4-accent);
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+/* === IMPACT RIPPLE RING (SVG) === */
+.impact-ripple {
+  fill: none;
+  stroke: var(--city-t4-accent);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: mapRipple 650ms ease-out forwards;
+}
+
+.impact-ripple--rose { stroke: var(--gift-rose); }
+.impact-ripple--tiktok { stroke: var(--gift-tiktok); }
+.impact-ripple--heart { stroke: var(--gift-heart); }
+.impact-ripple--donut { stroke: var(--gift-donut); }
+.impact-ripple--galaxy { stroke: var(--gift-galaxy); stroke-width: 2.6; }
+.impact-ripple--lion { stroke: var(--gift-lion); stroke-width: 3; }
+
+/* === FLOATING +EV BURST BADGES (HTML Overlay Pool) === */
+.floating-burst,
+.float-ev-badge {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(11, 22, 34, 0.94);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-map-float);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  white-space: nowrap;
+  will-change: transform, opacity;
+  animation: floatUpFade 1100ms ease-out forwards;
+}
+
+.floating-burst--rose { border-color: var(--gift-rose); color: #ffb8be; }
+.floating-burst--tiktok { border-color: var(--gift-tiktok); color: #9de5f3; }
+.floating-burst--heart { border-color: var(--gift-heart); color: #ffc5b5; }
+.floating-burst--donut { border-color: var(--gift-donut); color: #ffe09e; }
+.floating-burst--galaxy { border-color: var(--gift-galaxy); color: #8ff2d8; font-size: 13px; }
+.floating-burst--lion {
+  border-color: var(--gift-lion);
+  background: rgba(34, 28, 12, 0.96);
+  color: var(--city-t4-accent);
+  font-size: 14px;
+}
+
+/* === HUD MICRO-ANIMATIONS === */
+.status-pill.is-live .status-dot {
+  animation: livePulse 1.8s ease-in-out infinite;
+}
+
+.leaderboard-row.is-overtake {
+  animation: rankFlash 450ms ease-out;
+}
+
+.activity-item.is-new {
+  animation: tickerSlideIn 220ms ease-out both;
+}
+
+/* === GPU-COMPOSITED KEYFRAMES (scale/translate/transform & opacity ONLY) === */
+/* Uses individual scale/translate on SVG markers so SVG transform="translate(cx,cy)" is preserved */
+@keyframes housePopIn {
+  0% {
+    scale: 0.4;
+    translate: 0 6px;
+    opacity: 0;
+  }
+  100% {
+    scale: 1;
+    translate: 0 0;
+    opacity: 1;
+  }
+}
+
+@keyframes floatUpFade {
+  0% {
+    transform: translate(-50%, 0) scale(0.86);
+    opacity: 0;
+  }
+  16% {
+    transform: translate(-50%, -8px) scale(1.04);
+    opacity: 1;
+  }
+  75% {
+    transform: translate(-50%, -26px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -36px) scale(0.95);
+    opacity: 0;
+  }
+}
+
+@keyframes mapRipple {
+  0% {
+    scale: 0.6;
+    opacity: 0.85;
+  }
+  100% {
+    scale: 2.6;
+    opacity: 0;
+  }
+}
+
+@keyframes crownShimmer {
+  0%, 100% {
+    translate: 0 0;
+    scale: 1;
+    opacity: 0.94;
+  }
+  50% {
+    translate: 0 -1.8px;
+    scale: 1.08;
+    opacity: 1;
+  }
+}
+
+@keyframes livePulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.55;
+  }
+}
+
+@keyframes rankFlash {
+  0% {
+    opacity: 0.65;
+    transform: translateX(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tickerSlideIn {
+  0% {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* === REDUCED MOTION ACCESSIBILITY === */
+@media (prefers-reduced-motion: reduce) {
+  .building-marker-inner.is-pop,
+  .building-marker.is-pop,
+  .crown-marker,
+  .impact-ripple,
+  .floating-burst,
+  .float-ev-badge,
+  .status-pill.is-live .status-dot,
+  .leaderboard-row.is-overtake,
+  .activity-item.is-new {
+    animation: none !important;
+  }
+
+  .province-path,
+  .takeover-banner,
+  .streamer-drawer,
+  .drawer-backdrop,
+  .map-tooltip,
+  .progress-fill,
+  .btn {
+    transition: none !important;
+  }
+}

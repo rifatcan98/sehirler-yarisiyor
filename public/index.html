@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Şehirler Yarışıyor — İzleyicilerin TikTok Live yorumları ve hediyeleriyle Türkiye'nin 81 ilinde ev ve anıt inşa ettiği canlı harita oyunu.">
+  <meta name="theme-color" content="#0b1622">
+  <title>Şehirler Yarışıyor — TikTok Live Türkiye Harita Oyunu</title>
+
+  <!-- Typography: Plus Jakarta Sans + Inter (full Turkish latin-ext coverage) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Modular Anatolian Cartographic Broadcast Stylesheets -->
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/map-animations.css">
+</head>
+<body data-layout="16x9" data-obs="0" data-bg="sea" data-safezone="0" data-drawer="closed">
+  <div id="app" class="app-shell" data-layout="16x9" data-obs="0" data-bg="sea" data-safezone="0" data-drawer="closed">
+
+    <!-- ================================================================
+         TOP BROADCAST HEADER / SCOREBUG
+         ================================================================ -->
+    <header class="broadcast-header" role="banner">
+      <div class="brand-lockup">
+        <svg class="brand-emblem" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1v-9.5Z" fill="#e0a82e" stroke="#ffd369" stroke-width="1.4" stroke-linejoin="round"/>
+          <circle cx="12" cy="9.5" r="1.6" fill="#0b1622"/>
+        </svg>
+        <h1 class="brand-title">Şehirler Yarışıyor</h1>
+        <span id="connection-status-pill" class="status-pill is-demo" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="connection-status-text">Demo Modu</span>
+        </span>
+      </div>
+
+      <div class="header-stats" aria-label="Canlı oyun istatistikleri">
+        <div class="stat-chip">
+          <span class="stat-label">Tur</span>
+          <span id="stat-round" class="stat-value tabular-num">#1</span>
+        </div>
+        <div class="stat-chip">
+          <span class="stat-label">Toplam Ev</span>
+          <span id="stat-total-houses" class="stat-value tabular-num">0</span>
+        </div>
+        <div class="stat-chip">
+          <span class="stat-label">Oyuncu</span>
+          <span id="stat-active-players" class="stat-value tabular-num">0</span>
+        </div>
+      </div>
+
+      <div class="header-actions obs-hide">
+        <button
+          id="btn-layout-toggle"
+          type="button"
+          class="btn btn-ghost btn-sm studio-only"
+          data-layout-toggle
+          aria-label="Ekran düzenini 16:9 ve 9:16 arasında değiştir"
+          title="16:9 / 9:16 Düzen Değiştir"
+        >
+          <span id="layout-toggle-label">9:16</span>
+        </button>
+
+        <button
+          id="btn-sound-toggle"
+          type="button"
+          class="btn btn-ghost btn-icon"
+          aria-pressed="false"
+          aria-label="Ses efektlerini aç veya kapat"
+          title="Ses Efektleri"
+        >
+          <svg id="icon-sound-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <svg id="icon-sound-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <line x1="23" y1="9" x2="17" y2="15"/>
+            <line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+        </button>
+
+        <button
+          id="btn-drawer-toggle"
+          type="button"
+          class="btn btn-primary btn-sm drawer-toggle-btn"
+          aria-expanded="false"
+          aria-controls="streamer-drawer"
+          aria-label="Yayıncı Kontrol Panelini aç"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+          </svg>
+          <span>Panel</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ================================================================
+         #1 LEADER TAKEOVER ALERT BANNER (Hidden until takeover event)
+         ================================================================ -->
+    <div id="takeover-banner" class="takeover-banner" role="status" aria-live="polite" aria-atomic="true">
+      <svg class="takeover-crown" width="22" height="22" viewBox="0 0 24 24" fill="#f5b935" aria-hidden="true">
+        <path d="M3 18h18v2H3v-2Zm0-2L5 7l4.5 4L12 5l2.5 6L19 7l2 9H3Z"/>
+      </svg>
+      <div class="takeover-copy">
+        <span class="takeover-kicker">LİDERLİK DEĞİŞTİ!</span>
+        <strong id="takeover-city-name">İstanbul</strong>
+        <span id="takeover-detail">zirveye yerleşti!</span>
+      </div>
+    </div>
+
+    <!-- ================================================================
+         9:16 COMPACT TOP 3 PODIUM STRIP (Visible only in 9:16 mode)
+         ================================================================ -->
+    <section id="podium-strip" class="podium-strip" aria-label="İlk 3 Şehir">
+      <div class="podium-card podium-card--2" data-podium-rank="2">
+        <span class="rank-badge rank-badge--2">#2</span>
+        <span class="podium-city" id="podium-city-2">—</span>
+        <span class="podium-score tabular-num" id="podium-score-2">0 Ev</span>
+      </div>
+      <div class="podium-card podium-card--1" data-podium-rank="1">
+        <span class="rank-badge rank-badge--1">#1</span>
+        <span class="podium-city" id="podium-city-1">—</span>
+        <span class="podium-score tabular-num" id="podium-score-1">0 Ev</span>
+      </div>
+      <div class="podium-card podium-card--3" data-podium-rank="3">
+        <span class="rank-badge rank-badge--3">#3</span>
+        <span class="podium-city" id="podium-city-3">—</span>
+        <span class="podium-score tabular-num" id="podium-score-3">0 Ev</span>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         MAIN BROADCAST GRID (16:9 3-Column / 9:16 Stacked)
+         ================================================================ -->
+    <main class="broadcast-main" role="main">
+
+      <!-- LEFT / TOP PANEL: Şehir Sıralaması & En İyi İnşaatçılar -->
+      <aside class="panel-left" aria-label="Sıralamalar">
+        <section class="hud-panel">
+          <div class="hud-panel-header">
+            <div class="hud-tabs" role="tablist" aria-label="Sıralama sekmeleri">
+              <button
+                id="tab-btn-cities"
+                type="button"
+                class="hud-tab is-active"
+                role="tab"
+                aria-selected="true"
+                aria-controls="tab-pane-cities"
+                data-tab="cities"
+              >
+                Şehir Sıralaması
+              </button>
+              <button
+                id="tab-btn-builders"
+                type="button"
+                class="hud-tab"
+                role="tab"
+                aria-selected="false"
+                aria-controls="tab-pane-builders"
+                data-tab="builders"
+              >
+                En İyi İnşaatçılar
+              </button>
+            </div>
+          </div>
+
+          <div class="hud-panel-body">
+            <div id="tab-pane-cities" class="tab-pane is-active" role="tabpanel" aria-labelledby="tab-btn-cities">
+              <ol id="cities-leaderboard" class="leaderboard-list" aria-label="Şehir Sıralaması"></ol>
+            </div>
+            <div id="tab-pane-builders" class="tab-pane" role="tabpanel" aria-labelledby="tab-btn-builders">
+              <ol id="builders-leaderboard" class="leaderboard-list" aria-label="En İyi İnşaatçılar"></ol>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- CENTER STAGE: 81-Province Turkey Interactive SVG Map -->
+      <section class="map-stage" aria-label="Türkiye 81 İl Haritası">
+        <div class="map-canvas-wrap">
+          <svg
+            id="turkey-map-svg"
+            class="turkey-map-svg"
+            viewBox="0 0 1007.478 527.323"
+            preserveAspectRatio="xMidYMid meet"
+            role="img"
+            aria-label="Türkiye 81 il canlı şehir yarışı haritası"
+          >
+            <defs>
+              <filter id="turkey-coast-shadow" x="-5%" y="-5%" width="110%" height="115%">
+                <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#040a12" flood-opacity="0.52"/>
+              </filter>
+            </defs>
+            <g id="map-provinces" class="map-provinces" filter="url(#turkey-coast-shadow)"></g>
+            <g id="map-ripples" class="map-ripples"></g>
+            <g id="map-markers" class="map-markers"></g>
+            <g id="map-labels" class="map-labels"></g>
+          </svg>
+
+          <!-- Burst-safe floating +Ev / Gift badges container (max 24 pooled nodes) -->
+          <div id="map-burst-layer" class="map-burst-layer" aria-hidden="true"></div>
+
+          <!-- Interactive City Inspector Tooltip -->
+          <div id="map-tooltip" class="map-tooltip" role="tooltip" aria-hidden="true"></div>
+        </div>
+
+        <div id="join-cta-pill" class="join-cta-pill">
+          <span class="join-cta-badge">KATIL</span>
+          <span id="join-cta-text">Yoruma şehrini yaz, hediye ile ev kur!</span>
+        </div>
+      </section>
+
+      <!-- RIGHT / BOTTOM PANEL: Canlı Akış & Hediye Rehberi -->
+      <aside class="panel-right" aria-label="Canlı akış ve hediye rehberi">
+        <section class="hud-panel hud-panel--feed">
+          <div class="hud-panel-header">
+            <h2 class="hud-panel-title">Canlı Akış</h2>
+          </div>
+          <div class="hud-panel-body">
+            <ul
+              id="activity-feed"
+              class="activity-feed"
+              role="log"
+              aria-live="polite"
+              aria-relevant="additions text"
+              aria-label="Canlı yorum ve hediye akışı"
+            ></ul>
+          </div>
+        </section>
+
+        <section class="hud-panel hud-panel--legend">
+          <div class="hud-panel-header">
+            <h2 class="hud-panel-title">Hediye &amp; Yapı Rehberi</h2>
+          </div>
+          <div class="hud-panel-body">
+            <ul id="gift-legend" class="gift-legend" aria-label="Hediye ve yapı karşılıkları">
+              <li class="gift-item" data-gift-id="rose">
+                <span class="gift-icon" aria-hidden="true">🌹</span>
+                <span class="gift-name">Gül (Rose)</span>
+                <span class="gift-tier-tag tier-badge tier-badge--t1">Kulübe</span>
+                <span class="gift-reward tabular-num">+1 Ev</span>
+              </li>
+              <li class="gift-item" data-gift-id="finger_heart">
+                <span class="gift-icon" aria-hidden="true">🫶</span>
+                <span class="gift-name">Parmak Kalp</span>
+                <span class="gift-tier-tag tier-badge tier-badge--t2">Ev</span>
+                <span class="gift-reward tabular-num">+3 Ev</span>
+              </li>
+              <li class="gift-item" data-gift-id="doughnut">
+                <span class="gift-icon" aria-hidden="true">🍩</span>
+                <span class="gift-name">Donut</span>
+                <span class="gift-tier-tag tier-badge tier-badge--t3">Apartman</span>
+                <span class="gift-reward tabular-num">+10 Ev</span>
+              </li>
+              <li class="gift-item" data-gift-id="galaxy">
+                <span class="gift-icon" aria-hidden="true">🌌</span>
+                <span class="gift-name">Galaksi</span>
+                <span class="gift-tier-tag tier-badge tier-badge--t4">Gökdelen</span>
+                <span class="gift-reward tabular-num">+60 Ev</span>
+              </li>
+              <li class="gift-item" data-gift-id="lion">
+                <span class="gift-icon" aria-hidden="true">🦁</span>
+                <span class="gift-name">Aslan</span>
+                <span class="gift-tier-tag tier-badge tier-badge--t5">Anıt</span>
+                <span class="gift-reward tabular-num">+250 Ev</span>
+              </li>
+            </ul>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <!-- ================================================================
+         9:16 COMPACT GIFT & TICKER STRIPS (Visible only in 9:16 mode)
+         ================================================================ -->
+    <div id="gift-strip-compact" class="gift-strip-compact" aria-label="Özet hediye rehberi">
+      <span class="gift-chip">🌹 +1</span>
+      <span class="gift-chip">🫶 +3</span>
+      <span class="gift-chip">🍩 +10</span>
+      <span class="gift-chip">🌌 +60</span>
+      <span class="gift-chip">🦁 +250</span>
+    </div>
+
+    <div id="ticker-bar-compact" class="ticker-bar-compact" role="status" aria-live="polite">
+      <span id="ticker-compact-text">Yoruma şehrini yaz, hediye ile ev kur!</span>
+    </div>
+
+    <!-- ================================================================
+         TIKTOK 9:16 SAFE ZONE GUIDE OVERLAY (Toggleable for OBS Setup)
+         ================================================================ -->
+    <div id="safezone-overlay" class="safezone-overlay" aria-hidden="true">
+      <div class="safezone-top">
+        <span>TikTok Üst Arayüz Alanı (%12.5)</span>
+      </div>
+      <div class="safezone-bottom">
+        <span>TikTok Canlı Sohbet &amp; Hediye Alanı (%33)</span>
+      </div>
+    </div>
+
+    <!-- ================================================================
+         9:16 FLOATING DRAWER TOGGLE BUTTON (Auto-hidden in OBS mode)
+         ================================================================ -->
+    <button
+      id="fab-drawer-toggle"
+      type="button"
+      class="fab-drawer-toggle obs-hide"
+      aria-expanded="false"
+      aria-controls="streamer-drawer"
+      aria-label="Yayıncı Kontrol Panelini aç"
+      title="Yayıncı Kontrol Paneli"
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+      </svg>
+    </button>
+
+    <!-- ================================================================
+         COLLAPSIBLE STREAMER CONTROL DRAWER (Yayıncı Kontrol Paneli)
+         ================================================================ -->
+    <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+
+    <aside
+      id="streamer-drawer"
+      class="streamer-drawer"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="drawer-title"
+      aria-hidden="true"
+    >
+      <div class="drawer-header">
+        <h2 id="drawer-title" class="hud-panel-title">Yayıncı Kontrol Paneli</h2>
+        <button
+          id="btn-drawer-close"
+          type="button"
+          class="btn btn-ghost btn-icon"
+          aria-label="Yayıncı Kontrol Panelini kapat"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="drawer-body">
+        <!-- 1. TikTok Live Connection -->
+        <section class="drawer-section" aria-labelledby="section-tiktok-title">
+          <h3 id="section-tiktok-title" class="drawer-section-title">TikTok Canlı Yayın</h3>
+          <form id="form-tiktok-connect" class="form-group">
+            <label for="input-tiktok-username" class="form-label">Yayıncı Kullanıcı Adı</label>
+            <div class="form-row">
+              <input
+                id="input-tiktok-username"
+                name="username"
+                type="text"
+                class="form-input"
+                placeholder="@kullaniciadi"
+                autocomplete="off"
+                spellcheck="false"
+              >
+              <button id="btn-tiktok-connect" type="submit" class="btn btn-primary btn-sm">Bağlan</button>
+              <button id="btn-tiktok-disconnect" type="button" class="btn btn-ghost btn-sm" hidden>Kes</button>
+            </div>
+            <p id="tiktok-drawer-status" class="form-hint" aria-live="polite">Bağlı değil — Demo Modu hazır.</p>
+          </form>
+        </section>
+
+        <!-- 2. Demo Bot Simulator -->
+        <section class="drawer-section" aria-labelledby="section-bot-title">
+          <h3 id="section-bot-title" class="drawer-section-title">Demo Bot Simülatörü</h3>
+          <div class="form-group">
+            <div class="form-row">
+              <button
+                id="btn-bot-toggle"
+                type="button"
+                class="btn btn-primary btn-sm"
+                data-bot-enabled="false"
+                aria-pressed="false"
+              >
+                Botu Başlat
+              </button>
+              <select id="select-bot-speed" class="form-select" aria-label="Bot hızı">
+                <option value="slow">Yavaş</option>
+                <option value="normal" selected>Normal</option>
+                <option value="fast">Hızlı</option>
+                <option value="chaos">Kaos</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Manual Comment Test -->
+        <section class="drawer-section" aria-labelledby="section-comment-title">
+          <h3 id="section-comment-title" class="drawer-section-title">Manuel Yorum Testi</h3>
+          <form id="form-sim-comment" class="form-group">
+            <div class="form-row">
+              <input
+                id="input-sim-comment-user"
+                name="username"
+                type="text"
+                class="form-input"
+                placeholder="Kullanıcı (örn: merve_34)"
+                value="merve_34"
+                aria-label="Yorum kullanıcısı"
+              >
+              <input
+                id="input-sim-comment-text"
+                name="text"
+                type="text"
+                class="form-input"
+                placeholder="Şehir (örn: İstanbul, 34)"
+                value="İstanbul"
+                aria-label="Yorum metni veya şehir adı"
+              >
+            </div>
+            <button id="btn-sim-comment" type="submit" class="btn btn-ghost btn-sm">Yorum Gönder</button>
+          </form>
+        </section>
+
+        <!-- 4. Manual Gift Test -->
+        <section class="drawer-section" aria-labelledby="section-gift-title">
+          <h3 id="section-gift-title" class="drawer-section-title">Manuel Hediye Testi</h3>
+          <form id="form-sim-gift" class="form-group">
+            <div class="form-row">
+              <input
+                id="input-sim-gift-user"
+                name="username"
+                type="text"
+                class="form-input"
+                placeholder="Gönderen"
+                value="merve_34"
+                aria-label="Hediye gönderen kullanıcı"
+              >
+              <input
+                id="input-sim-gift-city"
+                name="cityCode"
+                type="text"
+                class="form-input"
+                placeholder="Şehir (opsiyonel, örn: 34)"
+                aria-label="Hedef şehir kodu veya adı (opsiyonel)"
+              >
+            </div>
+            <div class="form-row">
+              <select id="select-sim-gift-id" name="giftId" class="form-select" aria-label="Hediye seç">
+                <option value="rose">🌹 Gül (+1 Ev)</option>
+                <option value="tiktok">🎵 TikTok (+1 Ev)</option>
+                <option value="finger_heart">🫶 Parmak Kalp (+3 Ev)</option>
+                <option value="doughnut">🍩 Donut (+10 Ev)</option>
+                <option value="galaxy">🌌 Galaksi (+60 Ev)</option>
+                <option value="lion">🦁 Aslan (+250 Ev)</option>
+              </select>
+              <input
+                id="input-sim-gift-count"
+                name="repeatCount"
+                type="number"
+                class="form-input tabular-num"
+                min="1"
+                max="99"
+                value="1"
+                aria-label="Hediye adedi"
+              >
+            </div>
+            <button id="btn-sim-gift" type="submit" class="btn btn-primary btn-sm">Hediye Gönder</button>
+          </form>
+
+          <div class="quick-gift-grid" aria-label="Hızlı hediye gönderimi">
+            <button type="button" class="btn btn-ghost btn-sm quick-gift-btn" data-quick-gift="rose">🌹 Gül</button>
+            <button type="button" class="btn btn-ghost btn-sm quick-gift-btn" data-quick-gift="finger_heart">🫶 Kalp</button>
+            <button type="button" class="btn btn-ghost btn-sm quick-gift-btn" data-quick-gift="doughnut">🍩 Donut</button>
+            <button type="button" class="btn btn-ghost btn-sm quick-gift-btn" data-quick-gift="galaxy">🌌 Galaksi</button>
+            <button type="button" class="btn btn-ghost btn-sm quick-gift-btn" data-quick-gift="lion">🦁 Aslan</button>
+          </div>
+        </section>
+
+        <!-- 5. Layout, OBS & Round Controls -->
+        <section class="drawer-section" aria-labelledby="section-obs-title">
+          <h3 id="section-obs-title" class="drawer-section-title">Yayın &amp; OBS Ayarları</h3>
+
+          <div class="form-group">
+            <span class="form-label">Ekran Düzeni</span>
+            <div id="control-layout" class="segmented-control" role="group" aria-label="Ekran düzeni seçimi">
+              <button type="button" class="btn btn-ghost btn-sm is-active" data-set-layout="16x9">16:9 Stüdyo</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-set-layout="9x16">9:16 TikTok</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">Arka Plan Modu</span>
+            <div id="control-bg" class="segmented-control" role="group" aria-label="Arka plan modu">
+              <button type="button" class="btn btn-ghost btn-sm is-active" data-set-bg="sea">Deniz</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-set-bg="transparent">Şeffaf</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-set-bg="chroma">Chroma</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <button
+              id="btn-safezone-toggle"
+              type="button"
+              class="btn btn-ghost btn-sm"
+              aria-pressed="false"
+            >
+              TikTok 9:16 Güvenli Alan Kılavuzu
+            </button>
+          </div>
+
+          <div class="form-group">
+            <label for="input-obs-url" class="form-label">OBS Browser Source URL</label>
+            <div class="obs-url-box form-row">
+              <input id="input-obs-url" type="text" class="form-input" readonly value="">
+              <button id="btn-copy-obs-url" type="button" class="btn btn-ghost btn-sm">Kopyala</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <button id="btn-game-reset" type="button" class="btn btn-danger btn-sm">
+              Yeni Tur / Sıfırla
+            </button>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+# Şehirler Yarışıyor — TikTok Live Türkiye Haritası
+
+**Şehirler Yarışıyor**, TikTok Live yayıncıları için geliştirilmiş gerçek zamanlı ve interaktif bir **81 İl Türkiye Haritası** oyunudur. İzleyiciler canlı yayın sohbetinde kendi şehirlerini yazarak takımlarına katılır, gönderdikleri TikTok hediyeleri ile şehirlerine kulübeler, müstakil evler, apartmanlar, gökdelenler ve anıtlar inşa ederek şehirlerini Türkiye birinciliğine taşır.
+
+Windows 10/11 ve macOS (Apple Silicon / Intel) üzerinde sıfır derleme (sıfır C++ / `node-gyp` bağımlılığı) ile saniyeler içinde çalışır; **OBS Studio Browser Source** ve **TikTok Live 9:16 dikey yayın** formatıyla tam uyumludur.
+
+---
+
+## Özellikler
+
+- **81 İl Gerçek Türkiye Haritası:** Adana (`01`) ile Düzce (`81`) arasındaki tüm iller, resmi Türkçe karakter desteği ve canlı ısı haritası (choropleth) renklendirmesiyle gösterilir.
+- **Türkçe Yerel Dil (`tr-TR`) Akıllı Yorum Eşleştirme:**
+  - Şehir adı: `İstanbul`, `istanbul`, `İSTANBUL`, `Şanlıurfa`, `Diyarbakır`, `Iğdır`, `Ağrı`, `Muğla`, `Çanakkale`
+  - Komutlar: `!katil 34`, `!katıl istanbul`, `!sehir Ankara`, `!şehir izmir`
+  - Plaka kodları: `34`, `06`, `35`, `61`
+  - Yaygın kısaltmalar ve lakaplar: `urfa`, `antep`, `maras`, `afyon`, `icel`, `izmit`, `adapazari`, `antakya`, `ist`
+- **Hediye → Yapı Kademeleri & Şehir Seviyeleri:**
+  - `Gül` / `TikTok` / `Dondurma` (`1 coin`) → **+1 Ev** (`Kulübe`)
+  - `Parmak Kalp` (`5 coin`) → **+3 Ev** (`Müstakil Ev`)
+  - `Donut` / `Parfüm` / `Kuğu` (`20–50 coin`) → **+10 / +12 Ev** (`Apartman`)
+  - `Galaksi` (`1000 coin`) → **+60 Ev** (`Gökdelen`)
+  - `Aslan` / `Evren` (`29999+ coin`) → **+250 Ev** (`Anıt`)
+  - Diğer tüm TikTok hediyeleri jeton (`diamondCount`) değerine göre otomatik hesaplanır.
+  - Seri (streak / combo) hediyeler çift sayım olmadan anlık delta ile işlenir.
+- **Şehir Seviyeleri:** `0` Boş → `1–4` Köy → `5–19` Kasaba → `20–49` İlçe → `50–149` Metropol → `150+` Başkent (Altın Taç).
+- **Canlı Liderlik ve Devralma (Takeover):** `#1` sıradaki şehir el değiştirdiğinde canlı yayın ekranında özel **Liderlik Değişti** bildirimi tetiklenir.
+- **Dahili Demo Bot & Manuel Simülatör:** Canlı yayın açmadan önce tüm mekanikleri test etmek için 4 farklı hızda (`Yavaş`, `Normal`, `Hızlı`, `Kaos`) Türkçe izleyici botu ve tek tıkla yorum/hediye test araçları.
+- **OBS Studio & 9:16 Dikey Yayın Desteği:** Şeffaf arka plan, yeşil perde (chroma key) ve TikTok Live güvenli alan (safe zone) uyumlu yerleşim.
+
+---
+
+## Gereksinimler
+
+- **Node.js `20.0.0` veya üzeri** ([nodejs.org](https://nodejs.org/) üzerinden LTS sürümünü indirebilirsiniz).
+- **Git** (isteğe bağlı; ZIP indirerek de kurabilirsiniz).
+- Derleyici, Visual Studio Build Tools veya Xcode Command Line Tools **gerekmez**.
+
+---
+
+## Kurulum ve Çalıştırma
+
+### Windows 10 / 11 (PowerShell veya Komut İstemi)
+
+```powershell
+# 1. Projeyi indirin ve klasöre girin
+git clone https://github.com/rifatcan98/sehirler-yarisiyor.git
+cd sehirler-yarisiyor
+
+# 2. Bağımlılıkları kurun (sadece 3 saf JS paket)
+npm install
+
+# 3. Sunucuyu başlatın
+npm start
+```
+
+### macOS (Apple Silicon M1/M2/M3/M4 ve Intel — Terminal)
+
+```bash
+# 1. Projeyi indirin ve klasöre girin
+git clone https://github.com/rifatcan98/sehirler-yarisiyor.git
+cd sehirler-yarisiyor
+
+# 2. Bağımlılıkları kurun
+npm install
+
+# 3. Sunucuyu başlatın
+npm start
+```
+
+Sunucu açıldığında tarayıcınızda şu adreslere gidebilirsiniz:
+
+- **Stüdyo Kontrol Paneli (16:9):** `http://localhost:3000`
+- **TikTok Dikey Görünüm (9:16):** `http://localhost:3000/?layout=9x16`
+- **Demo Bot ile Hızlı Önizleme:** `http://localhost:3000/?demo=1`
+
+> Farklı bir port kullanmak için:
+> - **macOS / Linux:** `PORT=4000 npm start`
+> - **Windows PowerShell:** `$env:PORT=4000; npm start`
+
+---
+
+## OBS Studio Browser Source Kurulumu
+
+1. Sunucunun bilgisayarınızda açık olduğundan emin olun (`npm start`).
+2. **OBS Studio** içinde **Kaynaklar (Sources)** → **+** → **Tarayıcı (Browser)** ekleyin.
+3. Kullanacağınız yayın formatına göre aşağıdaki URL ve çözünürlük ayarlarını girin:
+
+| Yayın Modu | OBS URL | Önerilen Boyut |
+| --- | --- | --- |
+| **TikTok Live 9:16 (Şeffaf Overlay)** | `http://localhost:3000/?layout=9x16&obs=1&bg=transparent` | `1080 × 1920` |
+| **TikTok Live 9:16 (Koyu Arka Plan)** | `http://localhost:3000/?layout=9x16&obs=1` | `1080 × 1920` |
+| **TikTok Live 9:16 (Yeşil Perde / Chroma)** | `http://localhost:3000/?layout=9x16&obs=1&bg=chroma` | `1080 × 1920` |
+| **Masaüstü Stüdyo 16:9 (Temiz Overlay)** | `http://localhost:3000/?layout=16x9&obs=1&bg=transparent` | `1920 × 1080` |
+
+4. OBS tarayıcı kaynağı ayarlarında **Özel CSS** alanını temizleyip (varsayılan arka plan şeffaflığı için) **Tamam**'a tıklayın.
+5. Canlı yayın bağlantısını ve oyun sıfırlamayı başka bir tarayıcı sekmesinde açtığınız `http://localhost:3000` adresindeki **Yayıncı Paneli** üzerinden yönetin — değişiklikler OBS ekranına WebSocket ile anında yansır.
+
+### URL Parametreleri Referansı
+
+| Parametre | Değerler | Açıklama |
+| --- | --- | --- |
+| `layout` | `16x9` (varsayılan), `9x16` | Yatay stüdyo veya dikey TikTok Live düzeni |
+| `obs` | `0`, `1` | `1` olduğunda yayıncı kontrol çekmecesi ve yardımcı düğmeler gizlenir |
+| `bg` | `default`, `transparent`, `chroma` | Arka plan modu (`chroma` = `#00b140` yeşil perde) |
+| `demo` | `0`, `1` | `1` olduğunda sayfa açılır açılmaz demo botu başlatır |
+| `safezone` | `0`, `1` | `1` olduğunda 9:16 TikTok arayüz güvenli alan çizgilerini gösterir |
+
+---
+
+## TikTok Live Bağlantısı
+
+1. TikTok hesabınızda canlı yayını başlatın.
+2. Tarayıcıda `http://localhost:3000` adresini açın ve **Yayıncı Paneli**'ni genişletin.
+3. **TikTok Kullanıcı Adı** alanına `@` işareti olmadan kullanıcı adınızı yazın (ör. `kullaniciadi`) ve **Bağlan**'a tıklayın.
+4. Bağlantı kurulduğunda sohbet yorumları ve hediyeler otomatik olarak haritaya yansımaya başlar.
+
+---
+
+## Geliştirici Komutları & Mimari
+
+```bash
+npm start   # Üretim sunucusunu başlatır (node server/index.js)
+npm run dev # Dosya değişikliklerinde otomatik yeniden başlatır (node --watch)
+npm test    # Dahili node --test test paketini çalıştırır
+```
+
+### Proje Yapısı
+
+```text
+sehirler-yarisiyor/
+├── server/
+│   ├── index.js          # Express statik sunucu + REST API + WebSocket yayın
+│   ├── game-engine.js    # 81 il durumu, puanlama, kombo, liderlik ve takeover motoru
+│   ├── cities-data.js    # 81 il listesi, plakalar, kısaltmalar ve tr-TR eşleyici
+│   ├── gift-catalog.js   # TikTok hediye kademeleri ve jeton -> ev ölçekleme
+│   ├── tiktok-bridge.js  # tiktok-live-connector v2 sarmalayıcı (streak-delta tekilleştirme)
+│   └── simulator.js      # Türkçe demo botu ve hız profilleri
+├── public/
+│   ├── index.html        # Semantik HTML5 kabuğu ve 81 il SVG harita konteyneri
+│   ├── css/              # tokens.css, layout.css, components.css, map-animations.css
+│   └── js/               # Yerel tarayıcı ES modülleri ve 81 il SVG harita yolları
+└── tests/
+    └── game-engine.test.js
+```
+
+Daha fazla teknik detay ve yol haritası için [AGENTS.md](./AGENTS.md), [ROADMAP.md](./ROADMAP.md) ve [CHANGELOG.md](./CHANGELOG.md) dosyalarına göz atabilirsiniz.
+
+---
+
+## Lisans
+
+MIT Lisansı ile sunulmaktadır. Türkiye haritası SVG il sınırları MIT lisanslı `turkey-map-react` projesinden türetilmiştir.

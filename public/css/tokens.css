@@ -1,0 +1,210 @@
+/* ==========================================================================
+   Şehirler Yarışıyor — Anatolian Cartographic Broadcast Design Tokens
+   Owned by: style-dev
+   ========================================================================== */
+
+:root {
+  /* === MARITIME & STUDIO CANVAS === */
+  --bg-sea-deep: #0b1622;
+  --bg-sea-mid: #102133;
+  --bg-sea-contour: #172e45;
+  --bg-studio-chrome: #081019;
+
+  /* === BROADCAST HUD SURFACES (Matte, High-Opacity for Stream Compression) === */
+  --surface-panel: rgba(13, 25, 39, 0.94);
+  --surface-panel-elevated: rgba(19, 36, 56, 0.97);
+  --surface-row: rgba(16, 32, 50, 0.72);
+  --surface-row-hover: rgba(30, 56, 84, 0.78);
+  --surface-pill: #132538;
+  --surface-input: #0c1927;
+  --border-subtle: rgba(148, 179, 209, 0.16);
+  --border-strong: rgba(148, 179, 209, 0.34);
+
+  /* === TYPOGRAPHY === */
+  --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --text-primary: #f4f7fb;
+  --text-secondary: #a8bfd6;
+  --text-muted: #7e99b5;
+  --text-inverse: #0b1622;
+
+  /* === PROVINCE CHOROPLETH & ARCHITECTURAL TIER SCALE === */
+  /* Tier 0: Boş Arazi / Unclaimed */
+  --city-t0-fill: #1b2c3f;
+  --city-t0-stroke: #2c435c;
+
+  /* Tier 1: Kulübe / Köy — Warm Anatolian Sand / Alabaster */
+  --city-t1-fill: #d9cbb8;
+  --city-t1-accent: #f3e8d7;
+  --city-t1-stroke: #8f7e6a;
+
+  /* Tier 2: Müstakil Ev / Kasaba — Sun-Baked Terracotta */
+  --city-t2-fill: #d96b43;
+  --city-t2-accent: #f2946d;
+  --city-t2-stroke: #8c3a1f;
+
+  /* Tier 3: Apartman / İlçe — Bosphorus / Anatolian Emerald */
+  --city-t3-fill: #1f8a70;
+  --city-t3-accent: #3dc2a0;
+  --city-t3-stroke: #115444;
+
+  /* Tier 4: Gökdelen / Metropol — Imperial Broadcast Gold */
+  --city-t4-fill: #e0a82e;
+  --city-t4-accent: #ffd369;
+  --city-t4-stroke: #8f6510;
+
+  /* Tier 5: Anıt / Başkent — Imperial Gold Crown Highlight */
+  --city-t5-fill: #e8b339;
+  --city-t5-accent: #ffe08a;
+  --city-t5-stroke: #ffd369;
+
+  /* === RANKING & SEMANTIC ACCENTS === */
+  --rank-gold: #f5b935;
+  --rank-silver: #cbd5e1;
+  --rank-bronze: #d9824b;
+  --accent-live: #e53946;
+  --accent-action: #2b9eb3;
+  --accent-action-hover: #35b4cb;
+  --accent-success: #2ea87e;
+  --accent-warning: #e69f24;
+  --accent-danger: #d9464f;
+
+  /* === GIFT VISUAL ACCENTS === */
+  --gift-rose: #e53946;
+  --gift-tiktok: #2b9eb3;
+  --gift-heart: #e07a5f;
+  --gift-donut: #e69f24;
+  --gift-galaxy: #3dc2a0;
+  --gift-lion: #f5b935;
+
+  /* === OBS TRANSPARENT / CHROMA MODES === */
+  --obs-transparent-bg: transparent;
+  --obs-chroma-green: #00b140;
+
+  /* === RADII, SHADOWS & SPACING === */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+  --shadow-hud: 0 8px 24px rgba(4, 10, 18, 0.45);
+  --shadow-map-float: 0 4px 12px rgba(4, 10, 18, 0.55);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  /* === LAYOUT & SAFE ZONE GEOMETRY === */
+  --header-height: 52px;
+  --sidebar-width: 276px;
+  --drawer-width: 352px;
+  --safe-top-9x16: 12.5%;
+  --safe-bottom-9x16: 33%;
+
+  /* === Z-INDEX LAYERS === */
+  --z-map: 1;
+  --z-burst: 10;
+  --z-hud: 20;
+  --z-tooltip: 35;
+  --z-banner: 45;
+  --z-safezone: 55;
+  --z-drawer-backdrop: 70;
+  --z-drawer: 80;
+}
+
+/* ==========================================================================
+   Base Reset & Turkish Typography Hygiene
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  background-color: var(--bg-sea-deep);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, h4, p, ul, ol {
+  margin: 0;
+  padding: 0;
+}
+
+ul, ol {
+  list-style: none;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-action);
+  outline-offset: 2px;
+}
+
+/* Mandatory tabular numerals for all live counters */
+.tabular-num,
+[data-tabular="true"] {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* Screen-reader only utility */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Subtle custom scrollbars for leaderboard & activity lists */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 179, 209, 0.24);
+  border-radius: var(--radius-pill);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 179, 209, 0.4);
+}
