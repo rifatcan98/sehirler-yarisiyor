@@ -192,9 +192,27 @@ export class DemoSimulator extends EventEmitter {
 
     if (shouldComment) {
       this._spawnComment();
+    } else if (Math.random() < 0.15) {
+      this._spawnSocial();
     } else {
       this._spawnGift();
     }
+  }
+
+  // Likes come in batches like on TikTok; follows and shares are rarer.
+  _spawnSocial() {
+    const pool = Array.from(this.joinedUsers);
+    if (pool.length === 0 || typeof this.engine.handleSocial !== 'function') return;
+    const username = pickRandom(pool);
+    const roll = Math.random();
+    const type = roll < 0.8 ? 'like' : roll < 0.92 ? 'follow' : 'share';
+    this.engine.handleSocial({
+      type,
+      userId: `sim_${username}`,
+      username,
+      nickname: username,
+      count: type === 'like' ? 15 + Math.floor(Math.random() * 60) : 1
+    });
   }
 
   _spawnComment() {

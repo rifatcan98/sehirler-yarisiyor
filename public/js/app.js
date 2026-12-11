@@ -1,7 +1,7 @@
 /**
  * Şehirler Yarışıyor — Main Application Entry Point
  *
- * Parses URL query params (?layout=9x16|16x9&obs=1&bg=transparent|chroma&demo=1&safezone=1&sound=1),
+ * Parses URL query params (?layout=9x16|16x9&obs=1&bg=transparent|chroma&demo=1&safezone=1&sound=1&admin=TOKEN),
  * initializes the 81-province Turkey SVG Map Renderer, Broadcast HUD Controller,
  * WebSocket Client, SoundFX synthesizer, and Streamer Control Panel.
  */
@@ -12,7 +12,32 @@ import { GameWSClient } from "./ws-client.js";
 import { StreamerPanel } from "./streamer-panel.js";
 import { SoundFX } from "./sound-fx.js";
 
+/**
+ * `?admin=ANAHTAR` stores the server's ADMIN_TOKEN for this browser (needed
+ * only when the panel is used from another device) and removes it from the
+ * address bar so it never ends up in screenshots or copied OBS URLs.
+ */
+function captureAdminToken() {
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has("admin")) return;
+  const token = (params.get("admin") || "").trim();
+  try {
+    if (token) localStorage.setItem("sy_admin_token", token);
+    else localStorage.removeItem("sy_admin_token");
+  } catch {
+    // ignore storage restrictions
+  }
+  params.delete("admin");
+  const query = params.toString();
+  window.history.replaceState(
+    null,
+    "",
+    `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`
+  );
+}
+
 function parseInitialConfig() {
+  captureAdminToken();
   const params = new URLSearchParams(window.location.search);
 
   const obs = params.get("obs") === "1" || params.get("obs") === "true";
@@ -171,6 +196,8 @@ function bootstrap() {
     soundFx,
     initialConfig: config,
   });
+
+  wsClient.onControlDenied = (message) => streamerPanel?.showNotice(message, true);
 
   wsClient.start();
 

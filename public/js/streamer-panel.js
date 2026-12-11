@@ -232,6 +232,27 @@ export class StreamerPanel {
       this.applyConfig();
     });
 
+    // Free interaction tests (likes / follow / share)
+    document.querySelectorAll(".quick-social-btn[data-quick-social]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const type = btn.getAttribute("data-quick-social") || "like";
+        const count = Number(btn.getAttribute("data-count") || 1);
+        const username = (this.el.inputSimGiftUser?.value || "mert_34").trim();
+        try {
+          const res = await this.wsClient.simulateSocial({ username, type, count });
+          if (!res?.accepted) {
+            this._setGiftStatus(res?.message || "Etkileşim sayılmadı.", true);
+          } else if (!res.housesAdded) {
+            this._setGiftStatus("Beğeniler şehrin bir sonraki evine sayıldı.", false);
+          } else {
+            this._setGiftStatus("", false);
+          }
+        } catch (err) {
+          this._setGiftStatus(err.message || "İstek başarısız.", true);
+        }
+      });
+    });
+
     // Copy OBS Browser Source URL
     this.el.btnCopyObsUrl?.addEventListener("click", async () => {
       const url = this.el.inputObsUrl?.value || this._buildObsUrl();
@@ -451,6 +472,34 @@ export class StreamerPanel {
       this.el.btnTimerToggle.disabled = this.timerDurationSec <= 0;
       this.el.btnTimerToggle.textContent = this.timerRunning ? "Süreyi Duraklat" : "Süreyi Başlat";
     }
+  }
+
+  _setGiftStatus(message, isError) {
+    const el = document.getElementById("sim-gift-status");
+    if (!el) return;
+    el.textContent = message;
+    el.classList.toggle("is-error", Boolean(isError));
+  }
+
+  /**
+   * Shows a short toast. Used for refused control requests (403/401), e.g.
+   * when the panel is opened from another device without ?admin=ANAHTAR.
+   */
+  showNotice(message, isError = false) {
+    let el = document.getElementById("toast-notice");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "toast-notice";
+      el.className = "toast-notice";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      document.body.appendChild(el);
+    }
+    el.textContent = message;
+    el.classList.toggle("is-error", Boolean(isError));
+    el.classList.add("is-visible");
+    clearTimeout(this._noticeTimer);
+    this._noticeTimer = setTimeout(() => el.classList.remove("is-visible"), 4500);
   }
 
   _setTikTokMessage(message, isError) {

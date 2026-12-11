@@ -6,16 +6,26 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { GameEngine } from './game-engine.js';
 import { TikTokBridge } from './tiktok-bridge.js';
 import { DemoSimulator, SIMULATOR_SPEEDS } from './simulator.js';
+import { StateStore } from './state-store.js';
+import { createControlGuard } from './security.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
-const APP_VERSION = '1.1.2';
+export const DEFAULT_STATE_FILE = path.resolve(__dirname, '..', 'data', 'state.json');
+const APP_VERSION = '1.2.0';
+const SOCIAL_TYPES = new Set(['like', 'follow', 'share']);
 
 /**
  * Creates and wires the Express HTTP server, WebSocket server,
  * GameEngine, TikTokBridge, and DemoSimulator.
  * Exported so automated tests can spin up isolated instances on PORT=0.
+ *
+ * Options:
+ * - `persistence`: `{ filePath }` to auto-save/restore the game state
+ *   (off unless given, so tests never touch disk), or a `StateStore`.
+ * - `adminToken`: lets other devices on the network use control endpoints.
+ * - `allowLoopbackControl` (default true): the streamer's own PC needs no token.
  */
 export function createAppServer(options = {}) {
   const startedAt = Date.now();
@@ -23,7 +33,27 @@ export function createAppServer(options = {}) {
   const tiktok = options.tiktok || new TikTokBridge();
   const simulator = options.simulator || new DemoSimulator(engine);
 
+  let store = null;
+  let restored = false;
+  if (options.persistence instanceof StateStore) {
+    store = options.persistence;
+  } else if (options.persistence?.filePath) {
+    store = new StateStore({ filePath: options.persistence.filePath });
+  }
+  if (store) {
+    const saved = store.load();
+    restored = saved ? engine.importState(saved) : false;
+  }
+
   const app = express();
+  app.disable('x-powered-by');
+  app.use(
+    '/api',
+    createControlGuard({
+      adminToken: options.adminToken || null,
+      allowLoopback: options.allowLoopbackControl ?? true
+    })
+  );
   app.use(express.json({ limit: '256kb' }));
   app.use(express.static(PUBLIC_DIR));
 
@@ -53,6 +83,10 @@ export function createAppServer(options = {}) {
 
   tiktok.on('gift', (payload) => {
     engine.handleGift(payload);
+  });
+
+  tiktok.on('social', (payload) => {
+    engine.handleSocial(payload);
   });
 
   tiktok.on('status', (status) => {
@@ -97,6 +131,18 @@ export function createAppServer(options = {}) {
     broadcast('state:sync', getFullState());
   });
 
+  // Auto-save after every state change (throttled inside StateStore).
+  if (store) {
+    const markDirty = () => store.scheduleSave(() => engine.exportState());
+    for (const evt of ['player:join', 'city:build', 'city:sabotage', 'city:shield', 'round:ended', 'round:reset']) {
+      engine.on(evt, markDirty);
+    }
+    // Timer ticks only save every 10 seconds of countdown.
+    engine.on('timer:tick', (timer) => {
+      if (!timer.running || timer.remainingSec % 10 === 0) markDirty();
+    });
+  }
+
   // WebSocket client lifecycle
   wss.on('connection', (ws) => {
     ws.send(JSON.stringify({ type: 'state:sync', data: getFullState() }));
@@ -129,6 +175,7 @@ export function createAppServer(options = {}) {
       simulationEnabled: sim.enabled,
       simulationSpeed: sim.speed,
       uptimeMs: Date.now() - startedAt,
+      persistence: store ? { ...store.getStatus(), restored } : { enabled: false },
       version: APP_VERSION
     });
   });
@@ -225,6 +272,25 @@ export function createAppServer(options = {}) {
     });
   });
 
+  app.post('/api/simulate/social', (req, res) => {
+    const { username = 'demo_izleyici', nickname, type, count = 1 } = req.body || {};
+    if (!SOCIAL_TYPES.has(type)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'type alanı like, follow veya share olmalı.'
+      });
+    }
+
+    const result = engine.handleSocial({ type, username, nickname: nickname || username, count });
+    return res.json({
+      ok: true,
+      accepted: Boolean(result),
+      housesAdded: result?.housesAdded || 0,
+      event: result?.buildEvent || null,
+      message: result ? undefined : 'Önce bir şehre katılmalı (ör. yorum: "İzmir") veya bu tur için sınıra ulaşıldı.'
+    });
+  });
+
   app.post('/api/simulate/bot', (req, res) => {
     const { enabled, speed } = req.body || {};
     if (speed !== undefined && !SIMULATOR_SPEEDS[speed]) {
@@ -262,6 +328,7 @@ export function createAppServer(options = {}) {
   });
 
   async function close() {
+    store?.flush();
     engine.destroy();
     simulator.stop();
     await tiktok.disconnect({ silent: true });
@@ -279,6 +346,8 @@ export function createAppServer(options = {}) {
     engine,
     tiktok,
     simulator,
+    store,
+    restored,
     getFullState,
     close
   };
@@ -292,7 +361,15 @@ const isMainModule =
 if (isMainModule) {
   const port = Number.parseInt(process.env.PORT || '3000', 10);
   const host = process.env.HOST || '0.0.0.0';
-  const instance = createAppServer();
+  const persistDisabled = ['0', 'false', 'off', 'no'].includes(String(process.env.PERSIST || '').toLowerCase());
+  const stateFile = process.env.STATE_FILE
+    ? path.resolve(process.env.STATE_FILE)
+    : DEFAULT_STATE_FILE;
+  const adminToken = process.env.ADMIN_TOKEN?.trim() || null;
+  const instance = createAppServer({
+    persistence: persistDisabled ? false : { filePath: stateFile },
+    adminToken
+  });
 
   instance.server.listen(port, host, () => {
     const addr = instance.server.address();
@@ -303,10 +380,27 @@ if (isMainModule) {
     console.log(`  ▶  TikTok (9:16):   http://localhost:${actualPort}/?layout=9x16`);
     console.log(`  ▶  OBS Overlay:     http://localhost:${actualPort}/?layout=9x16&obs=1&bg=transparent`);
     console.log(`  ▶  Demo Bot Modu:   http://localhost:${actualPort}/?demo=1`);
+    if (instance.store) {
+      console.log(
+        instance.restored
+          ? `  💾 Önceki yayın geri yüklendi (Tur #${instance.engine.round}). Kayıt: ${instance.store.filePath}`
+          : `  💾 Otomatik kayıt açık: ${instance.store.filePath}`
+      );
+    } else {
+      console.log('  💾 Otomatik kayıt kapalı (PERSIST=0).');
+    }
+    console.log(
+      adminToken
+        ? '  🔒 Uzaktan kontrol: ADMIN_TOKEN ile açık (diğer cihazda adrese ?admin=ANAHTAR ekleyin).'
+        : '  🔒 Kontrol paneli yalnızca bu bilgisayardan kullanılabilir (uzaktan için ADMIN_TOKEN).'
+    );
     console.log('');
   });
 
+  let shuttingDown = false;
   const shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     await instance.close();
     process.exit(0);
   };

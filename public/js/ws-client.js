@@ -134,10 +134,23 @@ export class GameWSClient {
     }
   }
 
+  _adminHeaders() {
+    try {
+      const token = localStorage.getItem("sy_admin_token");
+      return token ? { "X-Admin-Token": token } : {};
+    } catch {
+      return {};
+    }
+  }
+
   async _requestJson(url, options = {}) {
     const res = await fetch(url, {
-      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
       ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...this._adminHeaders(),
+        ...(options.headers || {}),
+      },
     });
     let body = null;
     try {
@@ -150,6 +163,9 @@ export class GameWSClient {
       const err = new Error(msg);
       err.status = res.status;
       err.body = body;
+      if ((res.status === 401 || res.status === 403) && typeof this.onControlDenied === "function") {
+        this.onControlDenied(msg);
+      }
       throw err;
     }
     return body;
@@ -186,6 +202,13 @@ export class GameWSClient {
     return this._requestJson("/api/simulate/gift", {
       method: "POST",
       body: JSON.stringify(payload),
+    });
+  }
+
+  simulateSocial({ username, type, count = 1 }) {
+    return this._requestJson("/api/simulate/social", {
+      method: "POST",
+      body: JSON.stringify({ username, type, count: Number(count) || 1 }),
     });
   }
 
