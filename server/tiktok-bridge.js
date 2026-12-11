@@ -69,6 +69,30 @@ export class TikTokBridge extends EventEmitter {
   }
 
   /**
+   * Normalizes like / follow / share payloads (`WebcastLikeMessage`,
+   * `WebcastSocialMessage`). Likes arrive in batches: `likeCount` is the
+   * number of likes in this batch, never the room total.
+   */
+  extractSocialPayload(type, data) {
+    if (!data) return null;
+    const user = data.user || {};
+    const username = user.uniqueId || data.uniqueId || null;
+    if (!username) return null;
+    const userId = String(user.userId || data.userId || username);
+    const nickname = user.nickname || data.nickname || username;
+    const avatarUrl =
+      user.profilePicture?.urls?.[0] ||
+      data.profilePictureUrl ||
+      null;
+    let count = 1;
+    if (type === 'like') {
+      count = Math.max(0, Math.round(Number(data.likeCount ?? 1) || 0));
+      if (count <= 0) return null;
+    }
+    return { type, userId, username, nickname, avatarUrl, count };
+  }
+
+  /**
    * Normalizes and deduplicates a TikTok gift event payload.
    * For streakable gifts (giftType === 1), returns only the positive delta
    * since the last processed repeatCount, or null if delta <= 0.
@@ -177,6 +201,21 @@ export class TikTokBridge extends EventEmitter {
       if (payload) {
         this.emit('gift', payload);
       }
+    });
+
+    conn.on(WebcastEvent.LIKE, (data) => {
+      const payload = this.extractSocialPayload('like', data);
+      if (payload) this.emit('social', payload);
+    });
+
+    conn.on(WebcastEvent.FOLLOW, (data) => {
+      const payload = this.extractSocialPayload('follow', data);
+      if (payload) this.emit('social', payload);
+    });
+
+    conn.on(WebcastEvent.SHARE, (data) => {
+      const payload = this.extractSocialPayload('share', data);
+      if (payload) this.emit('social', payload);
     });
 
     conn.on(WebcastEvent.STREAM_END, () => {

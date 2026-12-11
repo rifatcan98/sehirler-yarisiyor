@@ -5,6 +5,16 @@ All notable changes to **Şehirler Yarışıyor** will be documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-11
+
+### Added
+- **Auto-Save & Restore (`server/state-store.js`, `server/game-engine.js`, `server/index.js`):** The full game (round, houses, players and their cities, mayors, builders, win history, feed, queued gifts, timer) is saved to `data/state.json` and restored on `npm start`, so a closed terminal or crash no longer wipes a live broadcast. Writes are throttled (max one every 2 s), atomic (temp file + rename, with a Windows fallback) and flushed on shutdown; a corrupt file is moved aside instead of blocking startup. The timer comes back paused. `PERSIST=0` disables it, `STATE_FILE` changes the path; `/api/health` reports `persistence`.
+- **Likes, Follows & Shares (`server/tiktok-bridge.js`, `server/game-engine.js`):** Free TikTok interactions now count. Every 100 likes in a city add `+1 Ev`, a follow adds `+1 Ev` (once per round) and a share `+1 Ev` (up to 3 per round); each viewer can contribute up to 2000 likes per round. Only viewers who chose a city are rewarded, and these bonuses never count toward builder rankings or mayors. They appear in the live feed and ticker (`❤️ Beğeni`, `➕ Takip`, `🔁 Paylaşım`), in the gift guide, and the Demo Bot sends them too.
+- **`POST /api/simulate/social`** and `❤️ 100 Beğeni` / `➕ Takip` / `🔁 Paylaşım` test buttons in the Streamer Panel.
+
+### Security
+- **Protected Control Endpoints (`server/security.js`):** Previously anyone on the same Wi-Fi could reset the round, connect a different TikTok account or send fake gifts, and any web page open on the streamer's PC could reset the round with a simple form post. Control requests (`POST /api/*`) are now accepted only from the streamer's own computer or with `ADMIN_TOKEN` (`?admin=ANAHTAR` once in the browser), and cross-site requests are always refused. The OBS overlay, `/api/state` and the WebSocket remain readable from other devices. Refused actions show a notice in the panel.
+
 ## [1.1.2] - 2026-12-11
 
 ### Fixed

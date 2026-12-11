@@ -460,12 +460,17 @@ export class HudController {
       return li;
     }
 
-    // Default: city:build / gift
-    li.className = "activity-item activity-item--gift";
+    // Default: city:build / gift (or a free like / follow / share bonus)
+    li.className = evt.source
+      ? "activity-item activity-item--gift activity-item--social"
+      : "activity-item activity-item--gift";
     const user = evt.nickname || evt.username || "İzleyici";
     const cityName = evt.cityName || evt.city?.name || "";
     const housesAdded = Number(evt.housesAdded ?? evt.delta ?? 1);
-    const giftLabel = evt.gift?.label || evt.gift?.name || evt.giftLabel || evt.giftName || "Hediye";
+    const baseLabel = evt.gift?.label || evt.gift?.name || evt.giftLabel || evt.giftName || "Hediye";
+    const giftLabel = evt.source
+      ? `${evt.gift?.emoji || evt.giftEmoji || ""} ${baseLabel}`.trim()
+      : baseLabel;
     const repeatCount = Number(evt.repeatCount || 1);
     const repeatStr = repeatCount > 1 ? ` ×${repeatCount}` : "";
     const multStr = evt.multiplier && evt.multiplier > 1 ? ` (${evt.multiplier}x!)` : "";
@@ -502,6 +507,12 @@ export class HudController {
       const user = evt.nickname || evt.username || "İzleyici";
       const cityName = evt.cityName || evt.city?.name || "";
       el.textContent = `@${user} → ${cityName} takımına katıldı!`;
+    } else if (evt.source) {
+      const user = evt.nickname || evt.username || "İzleyici";
+      const cityName = evt.cityName || evt.city?.name || "";
+      const housesAdded = Number(evt.housesAdded ?? 1);
+      const what = { like: "❤️ Beğeniler", follow: "➕ Takip", share: "🔁 Paylaşım" }[evt.source] || "Etkileşim";
+      el.textContent = `${what} → ${withDative(cityName)} +${formatNum(housesAdded)} Ev! (@${user})`;
     } else {
       const user = evt.nickname || evt.username || "İzleyici";
       const cityName = evt.cityName || evt.city?.name || "";

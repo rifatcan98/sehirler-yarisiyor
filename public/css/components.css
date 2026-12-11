@@ -1131,6 +1131,14 @@ body[data-layout="9x16"] .stat-value,
   transition: opacity 180ms ease, transform 180ms ease;
 }
 
+.toast-notice.is-error {
+  border-color: var(--accent-danger, #e0523e);
+}
+
+#sim-gift-status.is-error {
+  color: var(--accent-danger, #e0523e);
+}
+
 .toast-notice.is-visible {
   opacity: 1;
   transform: translate(-50%, 0);

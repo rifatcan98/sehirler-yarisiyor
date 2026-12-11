@@ -1,5 +1,8 @@
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import WebSocket from 'ws';
 import {
   TURKEY_CITIES,
@@ -12,6 +15,8 @@ import { resolveGift } from '../server/gift-catalog.js';
 import { GameEngine, getCityLevel } from '../server/game-engine.js';
 import { TikTokBridge } from '../server/tiktok-bridge.js';
 import { createAppServer } from '../server/index.js';
+import { StateStore } from '../server/state-store.js';
+import { checkControlAccess, isLoopbackAddress } from '../server/security.js';
 
 describe('cities-data: 81 Turkish provinces & tr-TR matching', () => {
   it('contains all 81 provinces with unique plate codes 01..81', () => {
@@ -508,6 +513,366 @@ describe('GameEngine: explicit city targets, round transitions & queued gifts', 
       assert.equal(engine.getTimerState().durationSec, 180);
     } finally {
       engine.destroy();
+    }
+  });
+});
+
+function makeTempDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'sehirler-test-'));
+}
+
+async function listen(instance) {
+  await new Promise((resolve) => instance.server.listen(0, '127.0.0.1', resolve));
+  return `http://127.0.0.1:${instance.server.address().port}`;
+}
+
+function postJson(url, body, headers = {}) {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body || {})
+  });
+}
+
+describe('v1.2 Persistence: exportState / importState & StateStore', () => {
+  it('restores houses, players, mayors, builders, wins and stats after a restart', () => {
+    const engine = new GameEngine({ roundDurationSec: 300, autoAdvanceDelayMs: 0 });
+    const restored = new GameEngine({ roundDurationSec: 180, autoAdvanceDelayMs: 0 });
+    try {
+      engine.handleComment({ userId: 'u1', username: 'izmirli', text: 'İzmir' });
+      engine.handleComment({ userId: 'u2', username: 'ankarali', text: 'Ankara' });
+      engine.handleGift({ userId: 'u1', username: 'izmirli', giftId: 'doughnut' });
+      engine.finishRound(); // İzmir wins round 1
+      engine.resetRound();
+      engine.handleGift({ userId: 'u2', username: 'ankarali', giftId: 'finger_heart', repeatCount: 2 });
+      engine.handleGift({ userId: 'u1', username: 'izmirli', giftId: 'rose' });
+      engine.handleSocial({ type: 'like', userId: 'u1', username: 'izmirli', count: 40 });
+
+      const saved = JSON.parse(JSON.stringify(engine.exportState()));
+      assert.equal(restored.importState(saved), true);
+
+      assert.equal(restored.round, 2);
+      assert.equal(restored.players.size, 2);
+      assert.equal(restored.players.get('u1').cityCode, '35');
+      assert.equal(restored.cities.get('06').houses, 6);
+      assert.equal(restored.cities.get('06').levelLabel, 'Kasaba');
+      assert.equal(restored.cities.get('06').mayor.username, 'ankarali');
+      assert.equal(restored.cities.get('06').playersCount, 1);
+      assert.equal(restored.cities.get('35').houses, 1);
+      assert.equal(restored.cities.get('35').likeProgress, 40);
+      assert.equal(restored.cityWins.get('35'), 1);
+      assert.equal(restored.winStreak.code, '35');
+      assert.equal(restored.currentLeaderCode, '06');
+      assert.equal(restored.stats.totalHouses, engine.stats.totalHouses);
+      assert.equal(restored.stats.totalLikes, 40);
+      assert.equal(restored.getTopBuilders(1)[0].username, 'ankarali');
+      assert.equal(restored.recentEvents.length, engine.recentEvents.length);
+      assert.equal(restored.eventSeq, engine.eventSeq);
+
+      // Timer comes back paused with the saved duration.
+      const timer = restored.getTimerState();
+      assert.equal(timer.durationSec, 300);
+      assert.equal(timer.running, false);
+
+      // The restored game keeps playing normally.
+      const next = restored.handleGift({ userId: 'u1', username: 'izmirli', giftId: 'galaxy' });
+      assert.equal(next.buildEvent.cityCode, '35');
+      assert.ok(next.takeoverEvent, 'İzmir should take the lead from Ankara');
+      assert.ok(next.buildEvent.id > engine.eventSeq);
+    } finally {
+      engine.destroy();
+      restored.destroy();
+    }
+  });
+
+  it('rejects unknown data and starts the next round when saved during the champion overlay', () => {
+    const engine = new GameEngine({ roundDurationSec: 300, autoAdvanceDelayMs: 60000 });
+    const restored = new GameEngine({ autoAdvanceDelayMs: 60000 });
+    try {
+      assert.equal(restored.importState(null), false);
+      assert.equal(restored.importState({ schemaVersion: 999 }), false);
+
+      engine.handleComment({ userId: 'u1', username: 'vanli', text: 'Van' });
+      engine.handleGift({ userId: 'u1', username: 'vanli', giftId: 'rose' });
+      engine.finishRound();
+      engine.handleGift({ userId: 'u1', username: 'vanli', giftId: 'finger_heart' }); // queued
+
+      assert.equal(restored.importState(JSON.parse(JSON.stringify(engine.exportState()))), true);
+      assert.equal(restored.isIntermission(), false);
+      assert.equal(restored.round, 2);
+      assert.equal(restored.cities.get('65').houses, 3, 'queued gift replayed in the new round');
+      assert.equal(restored.cityWins.get('65'), 1);
+    } finally {
+      engine.destroy();
+      restored.destroy();
+    }
+  });
+
+  it('writes atomically, throttles saves and moves a corrupt file aside', async () => {
+    const dir = makeTempDir();
+    const filePath = path.join(dir, 'nested', 'state.json');
+    const silent = { warn() {} };
+    try {
+      const store = new StateStore({ filePath, minIntervalMs: 30, logger: silent });
+      assert.equal(store.load(), null);
+
+      let calls = 0;
+      for (let i = 0; i < 5; i += 1) {
+        store.scheduleSave(() => {
+          calls += 1;
+          return { schemaVersion: 1, value: i };
+        });
+      }
+      assert.equal(fs.existsSync(filePath), false, 'nothing written synchronously');
+      const keepAlive = setTimeout(() => {}, 5000);
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      clearTimeout(keepAlive);
+      assert.equal(calls, 1, 'a burst of changes produces a single write');
+      assert.deepEqual(store.load(), { schemaVersion: 1, value: 4 });
+      assert.equal(fs.existsSync(`${filePath}.tmp`), false);
+      assert.ok(store.getStatus().lastSavedAt);
+
+      fs.writeFileSync(filePath, '{ bozuk json', 'utf8');
+      assert.equal(store.load(), null);
+      assert.equal(fs.existsSync(filePath), false);
+      assert.ok(fs.readdirSync(path.dirname(filePath)).some((f) => f.startsWith('state.corrupt-')));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('createAppServer restores the saved game on startup and saves on close', async () => {
+    const dir = makeTempDir();
+    const filePath = path.join(dir, 'state.json');
+    try {
+      const first = createAppServer({ persistence: { filePath } });
+      assert.equal(first.restored, false);
+      const baseUrl = await listen(first);
+      await postJson(`${baseUrl}/api/simulate/comment`, { username: 'bursali', text: '!katil 16' });
+      await postJson(`${baseUrl}/api/simulate/gift`, { username: 'bursali', giftId: 'doughnut' });
+      await first.close();
+      assert.ok(fs.existsSync(filePath));
+
+      const second = createAppServer({ persistence: { filePath } });
+      try {
+        assert.equal(second.restored, true);
+        const url = await listen(second);
+        const state = await (await fetch(`${url}/api/state`)).json();
+        assert.equal(state.cities['16'].houses, 10);
+        assert.equal(state.leaderCode, '16');
+        const health = await (await fetch(`${url}/api/health`)).json();
+        assert.equal(health.persistence.enabled, true);
+        assert.equal(health.persistence.restored, true);
+        assert.equal(health.version, '1.2.0');
+      } finally {
+        await second.close();
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('v1.2 Free interactions: likes, follows & shares', () => {
+  it('turns likes into houses city-wide, caps each viewer and ignores viewers without a city', () => {
+    const engine = new GameEngine({
+      roundDurationSec: 0,
+      socialRewards: { like: { likesPerHouse: 100, maxLikesPerUserPerRound: 150 } }
+    });
+    try {
+      assert.equal(engine.handleSocial({ type: 'like', userId: 'x', username: 'yabanci', count: 500 }), null);
+      assert.equal(engine.players.size, 0, 'likes never auto-assign a city');
+
+      engine.handleComment({ userId: 'a', username: 'ayse', text: 'Konya' });
+      engine.handleComment({ userId: 'b', username: 'berk', text: '42' });
+
+      const builds = [];
+      engine.on('city:build', (e) => builds.push(e));
+
+      const partial = engine.handleSocial({ type: 'like', userId: 'a', username: 'ayse', count: 60 });
+      assert.deepEqual(
+        { accepted: partial.accepted, housesAdded: partial.housesAdded, buildEvent: partial.buildEvent },
+        { accepted: true, housesAdded: 0, buildEvent: null }
+      );
+
+      const done = engine.handleSocial({ type: 'like', userId: 'b', username: 'berk', count: 60 });
+      assert.equal(done.housesAdded, 1, 'likes from different viewers add up');
+      assert.equal(done.buildEvent.source, 'like');
+      assert.equal(done.buildEvent.gift.label, 'Beğeni');
+      assert.equal(done.buildEvent.coinsAdded, 0);
+      assert.equal(engine.cities.get('42').houses, 1);
+      assert.equal(engine.cities.get('42').likeProgress, 20);
+      assert.equal(builds.length, 1);
+      assert.ok(done.takeoverEvent === null, 'first leader is not a takeover');
+      assert.equal(engine.currentLeaderCode, '42');
+
+      // Cap: ayse already used 60 of 150 likes this round.
+      const capped = engine.handleSocial({ type: 'like', userId: 'a', username: 'ayse', count: 1000 });
+      assert.equal(capped.housesAdded, 1);
+      assert.equal(engine.cities.get('42').likes, 210);
+      assert.equal(engine.handleSocial({ type: 'like', userId: 'a', username: 'ayse', count: 10 }), null);
+
+      // Likes are not gifts: no builder, mayor or coin credit.
+      assert.equal(engine.getTopBuilders(10).length, 0);
+      assert.equal(engine.cities.get('42').mayor, null);
+      assert.equal(engine.stats.totalLikes, 210);
+
+      // New round: caps and progress reset.
+      engine.resetRound();
+      assert.equal(engine.cities.get('42').likeProgress, 0);
+      assert.ok(engine.handleSocial({ type: 'like', userId: 'a', username: 'ayse', count: 10 }));
+    } finally {
+      engine.destroy();
+    }
+  });
+
+  it('rewards follows once and shares up to 3 times per round, and ignores them between rounds', () => {
+    const engine = new GameEngine({ roundDurationSec: 0, autoAdvanceDelayMs: 60000 });
+    try {
+      engine.handleComment({ userId: 'r', username: 'rizeli', text: 'Rize' });
+      assert.equal(engine.handleSocial({ type: 'follow', userId: 'r', username: 'rizeli' }).housesAdded, 1);
+      assert.equal(engine.handleSocial({ type: 'follow', userId: 'r', username: 'rizeli' }), null);
+      for (let i = 0; i < 3; i += 1) {
+        assert.equal(engine.handleSocial({ type: 'share', userId: 'r', username: 'rizeli' }).housesAdded, 1);
+      }
+      assert.equal(engine.handleSocial({ type: 'share', userId: 'r', username: 'rizeli' }), null);
+      assert.equal(engine.cities.get('53').houses, 4);
+      assert.equal(engine.stats.totalFollows, 1);
+      assert.equal(engine.stats.totalShares, 3);
+      assert.equal(engine.handleSocial({ type: 'unknown', userId: 'r', username: 'rizeli' }), null);
+
+      engine.finishRound();
+      assert.equal(engine.handleSocial({ type: 'like', userId: 'r', username: 'rizeli', count: 500 }), null);
+
+      const off = new GameEngine({ socialRewards: false });
+      off.handleComment({ userId: 'r', username: 'rizeli', text: 'Rize' });
+      assert.equal(off.handleSocial({ type: 'follow', userId: 'r', username: 'rizeli' }), null);
+      off.destroy();
+    } finally {
+      engine.destroy();
+    }
+  });
+
+  it('TikTokBridge normalizes like / follow / share payloads', () => {
+    const bridge = new TikTokBridge();
+    const user = { uniqueId: 'canli_izleyici', userId: '777', nickname: 'Canlı İzleyici' };
+    assert.deepEqual(bridge.extractSocialPayload('like', { user, likeCount: 15, totalLikeCount: 9000 }), {
+      type: 'like',
+      userId: '777',
+      username: 'canli_izleyici',
+      nickname: 'Canlı İzleyici',
+      avatarUrl: null,
+      count: 15
+    });
+    assert.equal(bridge.extractSocialPayload('like', { user, likeCount: 0 }), null);
+    assert.equal(bridge.extractSocialPayload('follow', { user }).count, 1);
+    assert.equal(bridge.extractSocialPayload('share', {}), null);
+    assert.equal(bridge.extractSocialPayload('share', null), null);
+  });
+
+  it('POST /api/simulate/social rewards joined viewers', async () => {
+    const instance = createAppServer();
+    try {
+      const baseUrl = await listen(instance);
+      const bad = await postJson(`${baseUrl}/api/simulate/social`, { username: 'x', type: 'gift' });
+      assert.equal(bad.status, 400);
+
+      const notJoined = await (await postJson(`${baseUrl}/api/simulate/social`, { username: 'x', type: 'follow' })).json();
+      assert.equal(notJoined.accepted, false);
+
+      await postJson(`${baseUrl}/api/simulate/comment`, { username: 'x', text: 'Sinop' });
+      const res = await (await postJson(`${baseUrl}/api/simulate/social`, { username: 'x', type: 'like', count: 100 })).json();
+      assert.equal(res.accepted, true);
+      assert.equal(res.housesAdded, 1);
+      assert.equal(res.event.cityCode, '57');
+    } finally {
+      await instance.close();
+    }
+  });
+});
+
+describe('v1.2 Control panel security', () => {
+  it('only allows control from loopback, same-origin requests or a valid admin token', () => {
+    assert.equal(isLoopbackAddress('127.0.0.1'), true);
+    assert.equal(isLoopbackAddress('::1'), true);
+    assert.equal(isLoopbackAddress('::ffff:127.0.0.1'), true);
+    assert.equal(isLoopbackAddress('192.168.1.20'), false);
+    assert.equal(isLoopbackAddress(undefined), false);
+
+    const host = 'localhost:3000';
+    assert.equal(checkControlAccess({ remoteAddress: '127.0.0.1', headers: { host } }).ok, true);
+    assert.equal(
+      checkControlAccess({ remoteAddress: '127.0.0.1', headers: { host, origin: 'http://localhost:3000' } }).ok,
+      true
+    );
+    // A malicious web page open on the streamer's PC (CSRF).
+    assert.equal(
+      checkControlAccess({ remoteAddress: '127.0.0.1', headers: { host, origin: 'https://kotu-site.example' } }).status,
+      403
+    );
+    assert.equal(
+      checkControlAccess({ remoteAddress: '127.0.0.1', headers: { host, 'sec-fetch-site': 'cross-site' } }).status,
+      403
+    );
+    assert.equal(checkControlAccess({ remoteAddress: '127.0.0.1', headers: { host, origin: 'null' } }).status, 403);
+
+    // Another device on the Wi-Fi.
+    const lan = { remoteAddress: '192.168.1.20', headers: { host: '192.168.1.10:3000' } };
+    assert.equal(checkControlAccess(lan).status, 403);
+    assert.equal(checkControlAccess({ ...lan, adminToken: 'gizli' }).status, 403);
+    assert.equal(
+      checkControlAccess({ ...lan, adminToken: 'gizli', headers: { ...lan.headers, 'x-admin-token': 'gizli' } }).ok,
+      true
+    );
+    assert.equal(
+      checkControlAccess({ ...lan, adminToken: 'gizli', headers: { ...lan.headers, authorization: 'Bearer gizli' } }).ok,
+      true
+    );
+    assert.equal(
+      checkControlAccess({ ...lan, adminToken: 'gizli', headers: { ...lan.headers, 'x-admin-token': 'yanlis' } }).status,
+      401
+    );
+    // A token never enables a cross-site request.
+    assert.equal(
+      checkControlAccess({
+        ...lan,
+        adminToken: 'gizli',
+        headers: { ...lan.headers, 'x-admin-token': 'gizli', origin: 'https://kotu-site.example' }
+      }).status,
+      403
+    );
+  });
+
+  it('guards POST /api/* while GET endpoints and static files stay open', async () => {
+    const instance = createAppServer({ adminToken: 'gizli-anahtar', allowLoopbackControl: false });
+    try {
+      const baseUrl = await listen(instance);
+      assert.equal((await fetch(`${baseUrl}/api/state`)).status, 200);
+      assert.equal((await fetch(`${baseUrl}/api/health`)).status, 200);
+      assert.equal((await fetch(`${baseUrl}/`)).status, 200);
+
+      const denied = await postJson(`${baseUrl}/api/game/reset`, {});
+      assert.equal(denied.status, 403);
+      assert.equal((await denied.json()).ok, false);
+      assert.equal(instance.engine.round, 1);
+
+      const wrong = await postJson(`${baseUrl}/api/game/reset`, {}, { 'X-Admin-Token': 'yanlis' });
+      assert.equal(wrong.status, 401);
+
+      const allowed = await postJson(`${baseUrl}/api/game/reset`, {}, { 'X-Admin-Token': 'gizli-anahtar' });
+      assert.equal(allowed.status, 200);
+      assert.equal(instance.engine.round, 2);
+
+      // Form-encoded cross-site POST (classic CSRF) is refused even with no JSON body.
+      const csrf = await fetch(`${baseUrl}/api/game/reset`, {
+        method: 'POST',
+        headers: { Origin: 'https://kotu-site.example', 'Content-Type': 'text/plain', 'X-Admin-Token': 'gizli-anahtar' },
+        body: 'x'
+      });
+      assert.equal(csrf.status, 403);
+      assert.equal(instance.engine.round, 2);
+    } finally {
+      await instance.close();
     }
   });
 });

@@ -28,6 +28,9 @@ Windows 10/11 ve macOS (Apple Silicon / Intel) üzerinde sıfır derleme (sıfı
   - Tur zamanlayıcısı (`3 dk`, `5 dk`, `10 dk`, `Sınırsız`), son 60 saniyede `2x Altın Dakika` ve tur sonunda **Tur Şampiyonu** ekranı.
   - Aynı şehirde 20 sn içinde 3+ farklı izleyici hediye atarsa `🔥 1.5x` takım ateşi; her şehrin `👑 Belediye Başkanı`.
   - İzleyicilerin seçtiği şehir turlar arasında korunur; şampiyon ekranı sırasında atılan hediyeler kaybolmaz, yeni tura aktarılır.
+- **Ücretsiz Etkileşimler (v1.2):** Hediye göndermeyen izleyiciler de şehrine katkı verir. Şehirdeki toplam her `100 ❤️ Beğeni` **+1 Ev**, `➕ Takip` **+1 Ev** (tur başına 1 kez), `🔁 Paylaşım` **+1 Ev** (tur başına en fazla 3). Kişi başı tur sınırı: `2000` beğeni. Yalnızca bir şehre katılmış izleyiciler sayılır; beğeni hediye sıralamasına (İnşaatçılar, Belediye Başkanı) yazılmaz.
+- **Otomatik Kayıt (v1.2):** Oyun durumu `data/state.json` dosyasına otomatik kaydedilir. Sunucu kapanırsa (pencere kapandı, bilgisayar yeniden başladı) `npm start` ile aynı turdan devam edilir; süre duraklatılmış olarak döner ve ilk hediyeyle ya da panelden yeniden başlar.
+- **Güvenli Kontrol Paneli (v1.2):** Tur sıfırlama, TikTok bağlantısı, demo bot ve test butonları yalnızca yayın bilgisayarından çalışır. Aynı Wi-Fi'deki başka cihazlar OBS görünümünü izleyebilir ama oyunu değiştiremez; başka sitelerden gelen istekler de reddedilir.
 - **Canlı Liderlik ve Devralma (Takeover):** `#1` sıradaki şehir el değiştirdiğinde canlı yayın ekranında özel **Liderlik Değişti** bildirimi tetiklenir.
 - **Dahili Demo Bot & Manuel Simülatör:** Canlı yayın açmadan önce tüm mekanikleri test etmek için 4 farklı hızda (`Yavaş`, `Normal`, `Hızlı`, `Kaos`) Türkçe izleyici botu ve tek tıkla yorum/hediye test araçları.
 - **OBS Studio & 9:16 Dikey Yayın Desteği:** Şeffaf arka plan, yeşil perde (chroma key) ve TikTok Live güvenli alan (safe zone) uyumlu yerleşim.
@@ -83,6 +86,24 @@ Sunucu açıldığında tarayıcınızda şu adreslere gidebilirsiniz:
 > - **Windows PowerShell:** `$env:PORT=4000; npm start`
 > - **Windows CMD (Komut İstemi):** `set PORT=4000 && npm start`
 
+### Otomatik Kayıt ve Uzaktan Kontrol Ayarları
+
+| Ortam Değişkeni | Varsayılan | Açıklama |
+| --- | --- | --- |
+| `PERSIST` | açık | `0` yapılırsa otomatik kayıt kapanır (her açılışta temiz oyun). |
+| `STATE_FILE` | `data/state.json` | Kayıt dosyasının yolu. |
+| `ADMIN_TOKEN` | — | Ayarlanırsa paneli **başka bir cihazdan** (ör. tablet) kullanabilirsiniz. |
+| `HOST` | `0.0.0.0` | Sadece bu bilgisayardan erişim için `127.0.0.1`. |
+
+Tamamen yeni bir yayına sıfırdan başlamak için panelden **Yeni Tur / Sıfırla** yapın veya sunucu kapalıyken `data/state.json` dosyasını silin.
+
+Paneli tabletten veya ikinci bilgisayardan yönetmek için sunucuyu bir anahtarla başlatın:
+> - **macOS / Linux:** `ADMIN_TOKEN=gizli-anahtar npm start`
+> - **Windows PowerShell:** `$env:ADMIN_TOKEN="gizli-anahtar"; npm start`
+> - **Windows CMD:** `set ADMIN_TOKEN=gizli-anahtar&& npm start`
+
+Diğer cihazda paneli bir kez `http://BILGISAYAR-IP:3000/?admin=gizli-anahtar` adresiyle açın. Anahtar o tarayıcıya kaydedilir ve adres çubuğundan silinir. OBS'e verdiğiniz adrese anahtar **eklemeyin**; OBS'in yalnızca görüntülemesi yeterlidir.
+
 ### Güncellemeleri Alma (`git pull`) ve Sorun Giderme (Windows CMD)
 
 Yeni bir sürüm yayınlandığında (ör. `v1.1.2`), klasörün içinde sırasıyla şu komutları çalıştırın:
@@ -137,7 +158,7 @@ Eğer `git pull` yaptığınızda güncellemeler gelmiyorsa:
 1. TikTok hesabınızda canlı yayını başlatın.
 2. Tarayıcıda `http://localhost:3000` adresini açın ve **Yayıncı Paneli**'ni genişletin.
 3. **TikTok Kullanıcı Adı** alanına `@` işareti olmadan kullanıcı adınızı yazın (ör. `kullaniciadi`) ve **Bağlan**'a tıklayın.
-4. Bağlantı kurulduğunda sohbet yorumları ve hediyeler otomatik olarak haritaya yansımaya başlar.
+4. Bağlantı kurulduğunda sohbet yorumları, hediyeler, beğeniler, takipler ve paylaşımlar otomatik olarak haritaya yansımaya başlar.
 
 ---
 
@@ -158,7 +179,9 @@ sehirler-yarisiyor/
 │   ├── game-engine.js    # 81 il durumu, puanlama, kombo, liderlik ve takeover motoru
 │   ├── cities-data.js    # 81 il listesi, plakalar, kısaltmalar ve tr-TR eşleyici
 │   ├── gift-catalog.js   # TikTok hediye kademeleri ve jeton -> ev ölçekleme
-│   ├── tiktok-bridge.js  # tiktok-live-connector v2 sarmalayıcı (streak-delta tekilleştirme)
+│   ├── tiktok-bridge.js  # tiktok-live-connector v2 sarmalayıcı (streak-delta, beğeni/takip/paylaşım)
+│   ├── state-store.js    # data/state.json otomatik kayıt (atomik yazma)
+│   ├── security.js       # Kontrol paneli erişim koruması (yerel / ADMIN_TOKEN / CSRF)
 │   └── simulator.js      # Türkçe demo botu ve hız profilleri
 ├── public/
 │   ├── index.html        # Semantik HTML5 kabuğu ve 81 il SVG harita konteyneri

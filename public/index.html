@@ -314,6 +314,12 @@
                 <span class="gift-tier-tag tier-badge tier-badge--sabotage">Yıkım</span>
                 <span class="gift-reward tabular-num">-25 Ev (#1)</span>
               </li>
+              <li class="gift-item gift-item--social" data-gift-id="like">
+                <span class="gift-icon" aria-hidden="true">❤️</span>
+                <span class="gift-name">100 Beğeni · Takip · Paylaş</span>
+                <span class="gift-tier-tag tier-badge tier-badge--t1">Ücretsiz</span>
+                <span class="gift-reward tabular-num">+1 Ev</span>
+              </li>
             </ul>
           </div>
         </section>
@@ -329,6 +335,7 @@
       <span class="gift-chip">🍩 +10</span>
       <span class="gift-chip">🌌 +60</span>
       <span class="gift-chip">🦁 +250</span>
+      <span class="gift-chip">❤️×100 +1</span>
     </div>
 
     <div id="ticker-bar-compact" class="ticker-bar-compact" role="status" aria-live="polite">
@@ -527,6 +534,14 @@
             <button type="button" class="btn btn-ghost btn-sm quick-gift-btn" data-quick-gift="shield">🛡️ Kalkan</button>
             <button type="button" class="btn btn-ghost btn-sm quick-gift-btn" data-quick-gift="meteor">☄️ Meteor</button>
           </div>
+
+          <span class="form-label">Ücretsiz Etkileşim (izleyici önce şehre katılmalı)</span>
+          <div class="quick-gift-grid" aria-label="Beğeni, takip ve paylaşım testi">
+            <button type="button" class="btn btn-ghost btn-sm quick-social-btn" data-quick-social="like" data-count="100">❤️ 100 Beğeni</button>
+            <button type="button" class="btn btn-ghost btn-sm quick-social-btn" data-quick-social="follow">➕ Takip</button>
+            <button type="button" class="btn btn-ghost btn-sm quick-social-btn" data-quick-social="share">🔁 Paylaşım</button>
+          </div>
+          <p id="sim-gift-status" class="drawer-hint" role="status" aria-live="polite"></p>
         </section>
 
         <!-- 4.5. Round Timer & Golden Minute Controls -->

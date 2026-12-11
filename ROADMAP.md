@@ -22,8 +22,10 @@ This roadmap outlines the completed foundation (`v1.0`) and planned milestones f
 
 ---
 
-## v1.2 — Persistence, Round History & Streamer Presets (Next)
-- [ ] **Zero-Native Persistence:** Optional local JSON snapshot auto-save (`data/state.json`) or Node built-in `node:sqlite` (once unflagged across target LTS releases) so accidental restarts never lose an active broadcast round.
+## v1.2 — Persistence, Round History & Streamer Presets (In Progress)
+- [x] **Zero-Native Persistence:** Local JSON snapshot auto-save (`data/state.json`, atomic, throttled) so accidental restarts never lose an active broadcast round (`v1.2.0`).
+- [x] **Free Interactions:** TikTok likes, follows and shares reward the viewer's city with capped bonus houses (`v1.2.0`).
+- [x] **Control Panel Security:** Control endpoints restricted to the streamer's PC, optional `ADMIN_TOKEN` for other devices, cross-site (CSRF) requests refused (`v1.2.0`).
 - [ ] **Round History & Hall of Fame:** Store winning cities, MVP builders, and total houses across rounds with a dedicated post-round podium summary card.
 - [ ] **Custom Gift Multiplier Presets:** Allow streamers to customize coin-to-house ratios and trigger manual "2x Altın Saat (Happy Hour)" bonus windows (beyond the automatic final-minute `Altın Dakika`) from the Streamer Panel.
 - [ ] **Streamer Config Export/Import:** Save and load OBS overlay preferences and custom gift tables as a single JSON file.

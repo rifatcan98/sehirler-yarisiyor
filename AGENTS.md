@@ -49,7 +49,9 @@ sehirler-yarisiyor/
 │   ├── game-engine.js            # GameEngine (81 cities, combos, mayors, team fire, sabotage/shield, round timer, takeovers)
 │   ├── cities-data.js            # TURKEY_CITIES (01..81), aliases, normalizeTurkishText, matchCityFromComment, resolveCityCode
 │   ├── gift-catalog.js           # GIFT_CATALOG, BUILDING_TIERS, resolveGift, resolveBuildingTier
-│   ├── tiktok-bridge.js          # TikTokBridge wrapping tiktok-live-connector v2 with streak-delta dedup
+│   ├── tiktok-bridge.js          # TikTokBridge wrapping tiktok-live-connector v2 with streak-delta dedup + like/follow/share
+│   ├── state-store.js            # StateStore: throttled, atomic data/state.json auto-save & restore
+│   ├── security.js               # checkControlAccess / createControlGuard for POST /api/*
 │   └── simulator.js              # DemoSimulator (slow/normal/fast/chaos Turkish viewer bot)
 ├── tests/
 │   └── game-engine.test.js       # node --test unit + REST + WebSocket integration tests
@@ -78,15 +80,25 @@ sehirler-yarisiyor/
 ### 4.1 REST Endpoints (`server/index.js`)
 | Method | Endpoint | Body | Response |
 | --- | --- | --- | --- |
-| `GET` | `/api/health` | — | `{ ok, mode, tiktokConnected, username, simulationEnabled, simulationSpeed, uptimeMs, version }` |
+| `GET` | `/api/health` | — | `{ ok, mode, tiktokConnected, username, simulationEnabled, simulationSpeed, uptimeMs, persistence, version }` (`persistence`: `{ enabled, lastSavedAt?, error?, restored? }`) |
 | `GET` | `/api/state` | — | Full snapshot (`round`, `leaderCode`, `cities`, `topCities`, `topBuilders`, `recentEvents`, `stats`, `giftCatalog`, `cityLevels`, `tiktok`, `simulation`) |
 | `POST` | `/api/tiktok/connect` | `{ username }` | `{ ok: true, tiktok }` or `400`/`502` `{ ok: false, error, tiktok? }` |
 | `POST` | `/api/tiktok/disconnect` | — | `{ ok: true, tiktok }` |
 | `POST` | `/api/simulate/comment` | `{ username, text }` | `{ ok: true, matched, event? }` |
 | `POST` | `/api/simulate/gift` | `{ username, giftId, repeatCount?, cityCode?, giftName?, diamondCount? }` | `{ ok: true, queued, event, takeover }` (`cityCode` accepts a plate or a city name/alias; for sabotage gifts it is the **target**) |
+| `POST` | `/api/simulate/social` | `{ username, type, count? }` | `{ ok: true, accepted, housesAdded, event }` (`type`: `like` \| `follow` \| `share`; `400` for other types) |
 | `POST` | `/api/simulate/bot` | `{ enabled?, speed? }` | `{ ok: true, simulation }` (`speed`: `slow` \| `normal` \| `fast` \| `chaos`) |
 | `POST` | `/api/game/timer` | `{ durationSec?, running?, finishNow? }` | `{ ok: true, timer, result }` |
 | `POST` | `/api/game/reset` | — | `{ ok: true, state }` (viewers keep their chosen city across rounds) |
+
+### 4.1.1 Control Access (`server/security.js`)
+Every non-GET `/api` request passes `createControlGuard()` **before** body parsing:
+1. Cross-site requests (`Origin` host ≠ `Host`, `Origin: null`, or `Sec-Fetch-Site: cross-site`) → `403`, even with a token (CSRF protection; `/api/game/reset` needs no body, so form posts would otherwise work).
+2. A valid `ADMIN_TOKEN` (`X-Admin-Token` header or `Authorization: Bearer`) → allowed; a wrong token → `401`.
+3. Loopback (`127.0.0.1`, `::1`) → allowed without a token.
+4. Anything else → `403`. GET endpoints, static files and the WebSocket stay open (OBS on another PC).
+
+The browser stores `?admin=TOKEN` in `localStorage.sy_admin_token` (then strips it from the URL); `ws-client.js` sends it as `X-Admin-Token`. Never add the token to the copied OBS URL.
 
 ### 4.2 WebSocket Protocol (`ws://host:port`)
 Every frame is a JSON envelope `{ "type": string, "data": object }`:
@@ -94,7 +106,7 @@ Every frame is a JSON envelope `{ "type": string, "data": object }`:
 - **Server → Client:**
   - `state:sync`: Full game state (sent immediately on connect and on round reset).
   - `player:join`: Viewer joined or switched city (`cityCode`, `cityName`, `previousCityCode`, `switched`, `city`, `stats`).
-  - `city:build`: Gift built houses (`cityCode`, `cityName`, `gift`, `repeatCount`, `housesAdded`, `coinsAdded`, `visualTier`, `combo`, `leveledUp`, `city`, `topCities`, `topBuilders`, `stats`).
+  - `city:build`: Gift built houses (`cityCode`, `cityName`, `gift`, `repeatCount`, `housesAdded`, `coinsAdded`, `visualTier`, `combo`, `leveledUp`, `city`, `topCities`, `topBuilders`, `stats`). Likes/follows/shares reuse this event with `source: "like"|"follow"|"share"`, `socialCount`, `coinsAdded: 0` and `gift.id` = the source.
   - `city:takeover`: `#1` leader changed (`newLeader`, `previousLeader`, `triggerPlayer`, `round`).
   - `city:sabotage`: Storm/Meteor hit (`cityCode` = target, `attackerCityCode`, `damage`, `blocked`, `fizzled`, `topCities`, ...). `fizzled: true` means no rival city had houses, so nothing was damaged.
   - `city:shield`: Shield activated (`cityCode`, `shieldSeconds`, `city`, `topCities`, ...).
@@ -111,6 +123,17 @@ Every frame is a JSON envelope `{ "type": string, "data": object }`:
 - Player → city assignments survive `resetRound()`; only houses, builders, mayors and events are cleared.
 - Between `finishRound()` and the automatic `resetRound()` (`engine.isIntermission()`), `handleGift()` queues gifts (max `MAX_PENDING_GIFTS`) and returns `{ queued: true }`; they are replayed at the start of the next round so paid gifts are never lost.
 - Sabotage never damages the sender's own city; with no rival on the board the gift fizzles.
+
+### 4.3.1 Free Interactions (`engine.handleSocial()`)
+- `DEFAULT_SOCIAL_REWARDS`: every `100` likes **per city** (summed across viewers, remainder kept in `city.likeProgress`) → `+1` house; follow `+1` (1×/round), share `+1` (3×/round); likes capped at `2000` per viewer per round. `new GameEngine({ socialRewards: false })` disables them.
+- Only viewers who already joined a city count — likes never auto-assign a city. Ignored during intermission. No golden-minute/team-fire multipliers, no coins, no builder/mayor credit (those remain gift-only).
+- `TikTokBridge` emits `social` (`{ type, userId, username, nickname, avatarUrl, count }`) from `WebcastEvent.LIKE` (`likeCount` = batch size, never `totalLikeCount`), `FOLLOW` and `SHARE`.
+
+### 4.3.2 Persistence (`exportState()` / `importState()`)
+- `createAppServer({ persistence: { filePath } })` loads the file on startup and auto-saves via `StateStore` (throttled to one write per 2 s, temp file + rename, flushed on `close()`/SIGINT). Tests leave `persistence` unset so they never touch disk; `npm start` uses `data/state.json` (`PERSIST=0` disables, `STATE_FILE` overrides; `data/` is git-ignored).
+- Bump `STATE_SCHEMA_VERSION` whenever the saved shape changes incompatibly; `importState()` returns `false` for unknown versions.
+- Restored timers are paused. A state saved during intermission is resumed by starting the next round (queued gifts are replayed).
+- When adding new engine state, add it to both `exportState()` and `importState()` and to the persistence round-trip test.
 
 ### 4.4 TikTok Streak Deduplication (`server/tiktok-bridge.js`)
 For streakable TikTok gifts (`giftType === 1`), `TikTokBridge.processGiftPayload()` tracks `lastRepeatCount` per `(userId, giftId, groupId)` and emits only the positive delta (`repeatCount - lastRepeatCount`). When `repeatEnd === true`, the tracker key is deleted. Never bypass this logic when wiring new gift handlers.

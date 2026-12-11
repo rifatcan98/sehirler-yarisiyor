@@ -25,6 +25,29 @@ export const CLOSE_RACE_MAX_GAP = 10;
 export const CLOSE_RACE_MIN_LEADER_HOUSES = 5;
 export const MAX_SHIELD_DURATION_MS = 120000;
 export const MAX_PENDING_GIFTS = 500;
+export const STATE_SCHEMA_VERSION = 1;
+
+/**
+ * Free TikTok interactions (likes, follows, shares) reward the viewer's city
+ * with a few houses. Gifts stay far more valuable: likes only add a house per
+ * `likesPerHouse` likes city-wide, and every viewer is capped per round.
+ */
+export const DEFAULT_SOCIAL_REWARDS = Object.freeze({
+  like: Object.freeze({ likesPerHouse: 100, maxLikesPerUserPerRound: 2000 }),
+  follow: Object.freeze({ houses: 1, maxPerUserPerRound: 1 }),
+  share: Object.freeze({ houses: 1, maxPerUserPerRound: 3 })
+});
+
+const SOCIAL_GIFT_META = Object.freeze({
+  like: { id: 'like', name: 'Like', label: 'Beğeni', emoji: '❤️' },
+  follow: { id: 'follow', name: 'Follow', label: 'Takip', emoji: '➕' },
+  share: { id: 'share', name: 'Share', label: 'Paylaşım', emoji: '🔁' }
+});
+
+function finiteOr(value, fallback) {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
+}
 
 export function getCityLevel(houses) {
   let matched = CITY_LEVELS[0];
@@ -53,6 +76,15 @@ export class GameEngine extends EventEmitter {
     this.autoAssignOnGift = options.autoAssignOnGift ?? true;
     this.comboWindowMs = options.comboWindowMs ?? 12000;
     this.maxRecentEvents = options.maxRecentEvents ?? 40;
+    // `socialRewards: false` turns like/follow/share rewards off entirely.
+    this.socialRewards =
+      options.socialRewards === false
+        ? null
+        : {
+            like: { ...DEFAULT_SOCIAL_REWARDS.like, ...(options.socialRewards?.like || {}) },
+            follow: { ...DEFAULT_SOCIAL_REWARDS.follow, ...(options.socialRewards?.follow || {}) },
+            share: { ...DEFAULT_SOCIAL_REWARDS.share, ...(options.socialRewards?.share || {}) }
+          };
     this.round = 1;
     this.startedAt = Date.now();
     this.eventSeq = 0;
@@ -112,9 +144,15 @@ export class GameEngine extends EventEmitter {
         mayor: null,
         shieldUntil: 0,
         teamFireUntil: 0,
+        likes: 0,
+        likeProgress: 0,
         wins: this.cityWins.get(meta.code) || 0
       });
     }
+
+    // Per-round like/follow/share usage per viewer (`${type}:${userId}` -> count).
+    /** @type {Map<string, number>} */
+    this.socialUsage = new Map();
 
     // Viewers keep their chosen city across rounds, so their gifts never get
     // auto-assigned to a random province after a round change.
@@ -142,8 +180,19 @@ export class GameEngine extends EventEmitter {
       activeCities: 0,
       takeoverCount: 0,
       sabotageCount: 0,
-      shieldCount: 0
+      shieldCount: 0,
+      totalLikes: 0,
+      totalFollows: 0,
+      totalShares: 0
     };
+  }
+
+  _applyCityLevel(city) {
+    const info = getCityLevel(city.houses);
+    city.level = info.level;
+    city.levelKey = info.key;
+    city.levelLabel = info.label;
+    city.buildingTier = info.buildingTier;
   }
 
   _serializeCity(city, now = Date.now()) {
@@ -865,6 +914,162 @@ export class GameEngine extends EventEmitter {
     return { buildEvent, takeoverEvent };
   }
 
+  /**
+   * Handles a free TikTok interaction: `like` (with `count` likes), `follow`
+   * or `share`. Only viewers who already chose a city are rewarded (a like
+   * never auto-assigns a random city), each viewer is capped per round, and
+   * nothing is counted between rounds.
+   *
+   * Returns null when ignored, otherwise `{ accepted, housesAdded, buildEvent, takeoverEvent }`
+   * (`buildEvent` is null while a city is still collecting likes for its next house).
+   */
+  handleSocial({ type, userId, username, nickname, avatarUrl = null, count = 1 }) {
+    const rule = this.socialRewards?.[type];
+    if (!rule || this.isIntermission()) return null;
+
+    const cleanUsername = sanitizeUsername(username);
+    const resolvedUserId = String(userId || cleanUsername.toLocaleLowerCase('tr-TR'));
+    const player = this.players.get(resolvedUserId);
+    if (!player) return null;
+    const city = this.cities.get(player.cityCode);
+    if (!city) return null;
+
+    const displayNick = (nickname && String(nickname).trim()) || player.nickname || cleanUsername;
+    const now = Date.now();
+    const usageKey = `${type}:${resolvedUserId}`;
+    const used = this.socialUsage.get(usageKey) || 0;
+
+    let housesAdded = 0;
+    let units = 0;
+
+    if (type === 'like') {
+      const requested = Math.max(0, Math.min(10000, Math.round(finiteOr(count, 1))));
+      units = Math.min(requested, Math.max(0, rule.maxLikesPerUserPerRound - used));
+      if (units <= 0) return null;
+      city.likes += units;
+      this.stats.totalLikes += units;
+      const perHouse = Math.max(1, Math.round(rule.likesPerHouse));
+      city.likeProgress += units;
+      housesAdded = Math.floor(city.likeProgress / perHouse);
+      city.likeProgress %= perHouse;
+    } else {
+      if (used >= rule.maxPerUserPerRound) return null;
+      units = 1;
+      housesAdded = Math.max(0, Math.round(rule.houses));
+      if (type === 'follow') this.stats.totalFollows += 1;
+      if (type === 'share') this.stats.totalShares += 1;
+    }
+
+    this.socialUsage.set(usageKey, used + units);
+
+    if (housesAdded <= 0) {
+      return { accepted: true, housesAdded: 0, buildEvent: null, takeoverEvent: null };
+    }
+
+    const previousLevel = city.level;
+    city.houses += housesAdded;
+    city.lastBuiltAt = now;
+    city.lastBuilder = cleanUsername;
+    this._applyCityLevel(city);
+    this.stats.totalHouses += housesAdded;
+    this._recalculateActiveCities();
+
+    const topCities = this.getTopCities(10, now);
+    const meta = SOCIAL_GIFT_META[type];
+    const takeoverEvent = this._detectTakeover(
+      topCities,
+      {
+        userId: resolvedUserId,
+        username: cleanUsername,
+        nickname: displayNick,
+        giftName: meta.label,
+        housesAdded
+      },
+      now
+    );
+
+    const visualTier = resolveBuildingTier(housesAdded);
+    const buildEvent = {
+      id: ++this.eventSeq,
+      type: 'city:build',
+      round: this.round,
+      source: type,
+      socialCount: units,
+      userId: resolvedUserId,
+      username: cleanUsername,
+      nickname: displayNick,
+      avatarUrl,
+      cityCode: city.code,
+      cityName: city.name,
+      autoAssigned: false,
+      gift: {
+        ...meta,
+        coins: 0,
+        houses: housesAdded,
+        tier: visualTier,
+        effect: null,
+        action: 'build'
+      },
+      repeatCount: 1,
+      housesAdded,
+      coinsAdded: 0,
+      multiplier: 1,
+      isGoldenMinute: false,
+      teamFireActive: city.teamFireUntil > now,
+      teamFireTriggered: false,
+      mayorChanged: false,
+      visualTier,
+      combo: 0,
+      leveledUp: city.level > previousLevel,
+      city: this._serializeCity(city, now),
+      topCities,
+      topBuilders: this.getTopBuilders(10),
+      closeRace: this.getCloseRace(topCities),
+      timer: this.getTimerState(),
+      stats: { ...this.stats },
+      timestamp: now
+    };
+
+    this._pushRecentEvent({
+      id: buildEvent.id,
+      type: 'build',
+      source: type,
+      username: cleanUsername,
+      nickname: displayNick,
+      cityCode: city.code,
+      cityName: city.name,
+      giftId: meta.id,
+      giftLabel: meta.label,
+      giftEmoji: meta.emoji,
+      repeatCount: 1,
+      housesAdded,
+      multiplier: 1,
+      visualTier,
+      combo: 0,
+      autoAssigned: false,
+      timestamp: now
+    });
+
+    if (takeoverEvent) {
+      this._pushRecentEvent({
+        id: takeoverEvent.id,
+        type: 'takeover',
+        username: cleanUsername,
+        nickname: displayNick,
+        cityCode: takeoverEvent.newLeader.code,
+        cityName: takeoverEvent.newLeader.name,
+        previousCityName: takeoverEvent.previousLeader?.name || null,
+        houses: takeoverEvent.newLeader.houses,
+        timestamp: now
+      });
+    }
+
+    this.emit('city:build', buildEvent);
+    if (takeoverEvent) this.emit('city:takeover', takeoverEvent);
+
+    return { accepted: true, housesAdded, buildEvent, takeoverEvent };
+  }
+
   _handleShieldGift({ userId, username, nickname, avatarUrl, cityCode, gift, repeatCount, now }) {
     const city = this.cities.get(cityCode);
     const addedMs = (gift.shieldSeconds || 30) * 1000 * repeatCount;
@@ -1087,6 +1292,157 @@ export class GameEngine extends EventEmitter {
     }
 
     return pending.length > 0 ? this.getSnapshot() : snapshot;
+  }
+
+  /**
+   * Returns everything needed to resume the broadcast after a restart
+   * (written to `data/state.json` by `StateStore`).
+   */
+  exportState() {
+    const cities = {};
+    for (const [code, city] of this.cities.entries()) {
+      if (city.houses > 0 || city.coins > 0 || city.likes > 0 || city.mayor) {
+        cities[code] = {
+          houses: city.houses,
+          coins: city.coins,
+          likes: city.likes,
+          likeProgress: city.likeProgress,
+          lastBuiltAt: city.lastBuiltAt,
+          lastBuilder: city.lastBuilder,
+          mayor: city.mayor ? { ...city.mayor } : null,
+          shieldUntil: city.shieldUntil,
+          teamFireUntil: city.teamFireUntil
+        };
+      }
+    }
+
+    const cityBuilders = {};
+    for (const [code, map] of this.cityBuilders.entries()) {
+      cityBuilders[code] = Array.from(map.values(), (entry) => ({ ...entry }));
+    }
+
+    return {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      savedAt: Date.now(),
+      round: this.round,
+      startedAt: this.startedAt,
+      eventSeq: this.eventSeq,
+      intermission: this.isIntermission(),
+      timer: {
+        durationSec: this.roundDurationSec,
+        remainingSec: this.roundRemainingSec,
+        running: this.roundTimerRunning
+      },
+      cityWins: Object.fromEntries(this.cityWins),
+      winStreak: { ...this.winStreak },
+      lastRoundSummary: this.lastRoundSummary,
+      currentLeaderCode: this.currentLeaderCode,
+      players: Array.from(this.players.values(), (p) => ({ ...p })),
+      builders: Array.from(this.builders.values(), (b) => ({ ...b })),
+      cityBuilders,
+      cities,
+      socialUsage: Object.fromEntries(this.socialUsage),
+      recentEvents: this.recentEvents.slice(),
+      stats: { ...this.stats },
+      pendingGifts: this._pendingGifts.slice()
+    };
+  }
+
+  /**
+   * Restores a state written by `exportState()`. Unknown or malformed data is
+   * ignored (returns false) so a damaged save file never blocks startup.
+   * The round timer is restored paused: it resumes with the next gift or
+   * from the Streamer Panel.
+   */
+  importState(data) {
+    if (!data || typeof data !== 'object' || data.schemaVersion !== STATE_SCHEMA_VERSION) {
+      return false;
+    }
+
+    this._stopTimerInterval();
+    if (this._nextRoundTimeout) {
+      clearTimeout(this._nextRoundTimeout);
+      this._nextRoundTimeout = null;
+    }
+
+    this.round = Math.max(1, Math.round(finiteOr(data.round, 1)));
+    this.startedAt = finiteOr(data.startedAt, Date.now());
+    this.eventSeq = Math.max(0, Math.round(finiteOr(data.eventSeq, 0)));
+
+    this.cityWins = new Map();
+    for (const [code, wins] of Object.entries(data.cityWins || {})) {
+      if (CITIES_BY_CODE.has(code) && finiteOr(wins, 0) > 0) {
+        this.cityWins.set(code, Math.round(Number(wins)));
+      }
+    }
+    this.winStreak =
+      data.winStreak && typeof data.winStreak === 'object'
+        ? { code: data.winStreak.code ?? null, name: data.winStreak.name ?? null, count: finiteOr(data.winStreak.count, 0) }
+        : { code: null, name: null, count: 0 };
+    this.lastRoundSummary = data.lastRoundSummary || null;
+
+    const duration = Math.max(0, Math.min(3600, Math.round(finiteOr(data.timer?.durationSec, this.roundDurationSec))));
+    this.roundDurationSec = duration;
+    this.roundRemainingSec = Math.max(0, Math.min(duration, Math.round(finiteOr(data.timer?.remainingSec, duration))));
+
+    this.players = new Map();
+    for (const p of Array.isArray(data.players) ? data.players : []) {
+      if (p && p.userId && CITIES_BY_CODE.has(p.cityCode)) {
+        this.players.set(String(p.userId), { ...p, userId: String(p.userId) });
+      }
+    }
+
+    // Rebuilds the per-round maps and recounts playersCount from `players`.
+    this._initRoundState();
+
+    for (const [code, saved] of Object.entries(data.cities || {})) {
+      const city = this.cities.get(code);
+      if (!city || !saved) continue;
+      city.houses = Math.max(0, Math.round(finiteOr(saved.houses, 0)));
+      city.coins = Math.max(0, Math.round(finiteOr(saved.coins, 0)));
+      city.likes = Math.max(0, Math.round(finiteOr(saved.likes, 0)));
+      city.likeProgress = Math.max(0, Math.round(finiteOr(saved.likeProgress, 0)));
+      city.lastBuiltAt = saved.lastBuiltAt ?? null;
+      city.lastBuilder = saved.lastBuilder ?? null;
+      city.mayor = saved.mayor ? { ...saved.mayor } : null;
+      city.shieldUntil = finiteOr(saved.shieldUntil, 0);
+      city.teamFireUntil = finiteOr(saved.teamFireUntil, 0);
+      this._applyCityLevel(city);
+    }
+
+    for (const b of Array.isArray(data.builders) ? data.builders : []) {
+      if (b && b.userId) this.builders.set(String(b.userId), { ...b });
+    }
+    for (const [code, entries] of Object.entries(data.cityBuilders || {})) {
+      if (!this.cities.has(code) || !Array.isArray(entries)) continue;
+      const map = new Map();
+      for (const entry of entries) {
+        if (entry && entry.userId) map.set(String(entry.userId), { ...entry });
+      }
+      this.cityBuilders.set(code, map);
+    }
+    for (const [key, value] of Object.entries(data.socialUsage || {})) {
+      this.socialUsage.set(key, finiteOr(value, 0));
+    }
+
+    this.recentEvents = Array.isArray(data.recentEvents)
+      ? data.recentEvents.slice(0, this.maxRecentEvents)
+      : [];
+    this.currentLeaderCode = this.cities.has(data.currentLeaderCode) ? data.currentLeaderCode : null;
+    this.stats = { ...this.stats, ...(data.stats || {}), totalPlayers: this.players.size };
+    this._recalculateActiveCities();
+
+    this._pendingGifts = Array.isArray(data.pendingGifts)
+      ? data.pendingGifts.slice(0, MAX_PENDING_GIFTS)
+      : [];
+
+    // Saved during the champion overlay: start the next round right away
+    // (this also replays the queued gifts).
+    if (data.intermission) {
+      this.resetRound();
+    }
+
+    return true;
   }
 
   /**
