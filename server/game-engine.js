@@ -353,13 +353,17 @@ export class GameEngine extends EventEmitter {
       .slice(0, limit)
       .map((builder, idx) => {
         let citiesCount = 0;
-        let currentCityHouses = 0;
+        let primaryCityCode = builder.cityCode;
+        let primaryCityName = builder.cityName;
+        let primaryCityHouses = 0;
         for (const [code, map] of this.cityBuilders.entries()) {
           const entry = map.get(builder.userId);
           if (entry && entry.houses > 0) {
             citiesCount += 1;
-            if (code === builder.cityCode) {
-              currentCityHouses = entry.houses;
+            if (entry.houses > primaryCityHouses) {
+              primaryCityHouses = entry.houses;
+              primaryCityCode = code;
+              primaryCityName = this.cities.get(code)?.name || builder.cityName;
             }
           }
         }
@@ -369,9 +373,9 @@ export class GameEngine extends EventEmitter {
           username: builder.username,
           nickname: builder.nickname,
           avatarUrl: builder.avatarUrl,
-          cityCode: builder.cityCode,
-          cityName: builder.cityName,
-          currentCityHouses,
+          cityCode: primaryCityCode,
+          cityName: primaryCityName,
+          currentCityHouses: primaryCityHouses,
           citiesCount: Math.max(1, citiesCount),
           housesBuilt: builder.housesBuilt,
           coinsSpent: builder.coinsSpent,
@@ -797,6 +801,7 @@ export class GameEngine extends EventEmitter {
       giftId: gift.id,
       giftLabel: gift.label,
       giftEmoji: gift.emoji,
+      repeatCount: safeRepeat,
       housesAdded,
       multiplier: totalMultiplier,
       visualTier,

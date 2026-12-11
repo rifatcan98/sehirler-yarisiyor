@@ -197,12 +197,16 @@ export class DemoSimulator extends EventEmitter {
     let username;
     if (unjoined.length > 0) {
       username = pickRandom(unjoined);
-    } else if (Math.random() < 0.85) {
-      // Spawn a fresh numbered Turkish viewer instead of constantly switching existing builders' cities
-      const base = pickRandom(TURKISH_USERNAMES);
-      username = `${base}_${10 + Math.floor(Math.random() * 89)}`;
     } else {
-      username = pickRandom(Array.from(this.joinedUsers));
+      // Always spawn a fresh viewer so existing builders stay loyal to their city
+      let candidate;
+      let attempts = 0;
+      do {
+        const base = pickRandom(TURKISH_USERNAMES);
+        candidate = `${base}_${10 + Math.floor(Math.random() * 89)}`;
+        attempts += 1;
+      } while (this.joinedUsers.has(candidate) && attempts < 10);
+      username = candidate;
     }
 
     const useAll81 = Math.random() < 0.35;

@@ -1371,3 +1371,15 @@ body[data-layout="9x16"] .stat-value,
   flex: 0 1 44%;
   min-height: 190px;
 }
+
+.city-mayor-row {
+  display: flex;
+  align-items: center;
+  margin-top: 2px;
+}
+
+.city-mayor-row .mayor-tag {
+  max-width: 100%;
+  font-size: 0.72rem;
+  color: #e2e8f0;
+}

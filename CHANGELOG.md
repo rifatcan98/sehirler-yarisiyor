@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Builder vs. City Score Consistency (`server/game-engine.js`, `public/js/hud-controller.js`):** `En İyi İnşaatçılar` now exposes `currentCityHouses` and `citiesCount`, clearly displaying multi-city contributions (`Şehir (X) · N şehir`) so a builder's cross-city total never appears to exceed their current city's total. Also fixed `giftsSent` badge rendering.
 - **City-Loyal Demo Bot (`server/simulator.js`):** Demo bot now prefers spawning new viewers rather than constantly switching existing builders across cities (preventing `0 oyuncu` high-house cities).
 - **HUD Polish (`public/js/hud-controller.js`, `public/js/app.js`, `public/css/components.css`):** Fixed duplicate `TUR Tur #1` header label (now `TUR #1`), synced `DEMO BOT AKTİF` status pill immediately on `?demo=1`, and balanced right-sidebar height so `Hediye & Yapı Rehberi` is never clipped.
+- **Primary City & Feed Quantity Accuracy (`server/game-engine.js`, `server/simulator.js`, `public/js/hud-controller.js`):** `En İyi İnşaatçılar` now always displays each builder's highest-contribution primary city (not their last switched city); `Canlı Akış` displays exact `repeatCount` (`×N`) matching `+Ev` instead of cumulative 12s `combo`; Demo Bot viewers stay 100% loyal to their city; and `👑 Belediye Başkanı` sits on a dedicated non-truncated row.
 
 ## [1.0.0] - 2026-12-11
 
