@@ -280,8 +280,8 @@ export class HudController {
               <div class="city-meta">
                 <span class="tier-badge tier-badge--t${tier.tier}">${escapeHtml(city.levelLabel || tier.label)}</span>
                 <span class="tabular-num">${formatNum(city.playersCount ?? city.players ?? 0)} oyuncu</span>
-                ${mayorHtml}
               </div>
+              ${mayorHtml ? `<div class="city-mayor-row">${mayorHtml}</div>` : ""}
               <div class="progress-track" aria-hidden="true">
                 <div class="progress-fill" style="width:${pct}%"></div>
               </div>
@@ -446,12 +446,13 @@ export class HudController {
     const user = evt.nickname || evt.username || "İzleyici";
     const cityName = evt.cityName || evt.city?.name || "";
     const housesAdded = Number(evt.housesAdded ?? evt.delta ?? 1);
-    const giftLabel = evt.gift?.label || evt.gift?.name || evt.giftName || "Hediye";
-    const comboStr = evt.combo && evt.combo > 1 ? ` ×${evt.combo}` : "";
+    const giftLabel = evt.gift?.label || evt.gift?.name || evt.giftLabel || evt.giftName || "Hediye";
+    const repeatCount = Number(evt.repeatCount || 1);
+    const repeatStr = repeatCount > 1 ? ` ×${repeatCount}` : "";
     const multStr = evt.multiplier && evt.multiplier > 1 ? ` (${evt.multiplier}x!)` : "";
     li.innerHTML = `
       <span class="activity-user">@${escapeHtml(user)}</span>
-      <span class="activity-text">${escapeHtml(cityName)} · ${escapeHtml(giftLabel)}${escapeHtml(comboStr)}${escapeHtml(multStr)}</span>
+      <span class="activity-text">${escapeHtml(cityName)} · ${escapeHtml(giftLabel)}${escapeHtml(repeatStr)}${escapeHtml(multStr)}</span>
       <span class="activity-badge tabular-num">+${formatNum(housesAdded)} Ev</span>
       <span class="activity-time tabular-num">${escapeHtml(timeStr)}</span>
     `;
