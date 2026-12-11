@@ -73,7 +73,15 @@ function bootstrap() {
       hud.setTransportStatus(status);
       if (status === "connected" && config.demo && !demoAutoStarted) {
         demoAutoStarted = true;
-        wsClient.setDemoBot({ enabled: true, speed: "normal" }).catch(() => {});
+        wsClient
+          .setDemoBot({ enabled: true, speed: "normal" })
+          .then((res) => {
+            if (res?.simulation) {
+              hud.setSimulationStatus(res.simulation);
+              streamerPanel?.syncSimulation(res.simulation);
+            }
+          })
+          .catch(() => {});
       }
     },
     onEvent: (type, data) => {

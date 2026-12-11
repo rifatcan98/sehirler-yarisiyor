@@ -1360,3 +1360,14 @@ body[data-layout="9x16"] .stat-value,
   font-size: 0.72rem;
   padding: 5px 10px;
 }
+
+/* Ensure right-sidebar Activity Feed and Gift Legend never crush each other */
+.panel-right .hud-panel--feed {
+  flex: 1 1 56%;
+  min-height: 180px;
+}
+
+.panel-right .hud-panel--legend {
+  flex: 0 1 44%;
+  min-height: 190px;
+}
