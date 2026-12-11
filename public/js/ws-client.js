@@ -1,0 +1,203 @@
+/**
+ * WebSocket Client & REST API Wrapper for Şehirler Yarışıyor
+ *
+ * - Connects to ws(s)://window.location.host with automatic exponential backoff.
+ * - Fetches initial snapshot via GET /api/state for immediate first paint.
+ * - Reports transport status ("connecting" | "connected" | "reconnecting" | "offline")
+ *   so the UI can display a clean offline fallback banner if the server drops.
+ */
+
+export class GameWSClient {
+  constructor({ onEvent, onConnectionChange } = {}) {
+    this.onEvent = typeof onEvent === "function" ? onEvent : () => {};
+    this.onConnectionChange =
+      typeof onConnectionChange === "function" ? onConnectionChange : () => {};
+
+    this.ws = null;
+    this.reconnectAttempts = 0;
+    this.reconnectTimer = null;
+    this.pingTimer = null;
+    this.closedIntentionally = false;
+    this.transportStatus = "connecting";
+  }
+
+  async start() {
+    this.closedIntentionally = false;
+    this._setTransportStatus("connecting");
+
+    // Fetch initial snapshot right away for fast first paint
+    try {
+      const snapshot = await this.fetchState();
+      if (snapshot) {
+        this.onEvent("state:sync", snapshot);
+      }
+    } catch {
+      this._setTransportStatus("offline");
+    }
+
+    this._connectSocket();
+  }
+
+  stop() {
+    this.closedIntentionally = true;
+    clearTimeout(this.reconnectTimer);
+    clearInterval(this.pingTimer);
+    if (this.ws) {
+      try {
+        this.ws.close();
+      } catch {
+        // ignore close errors
+      }
+      this.ws = null;
+    }
+  }
+
+  requestSync() {
+    this._send({ type: "request:sync" });
+  }
+
+  _setTransportStatus(status) {
+    if (this.transportStatus === status) return;
+    this.transportStatus = status;
+    this.onConnectionChange(status);
+  }
+
+  _connectSocket() {
+    if (this.closedIntentionally || typeof window === "undefined") return;
+    if (!window.location || !window.location.host) {
+      this._setTransportStatus("offline");
+      return;
+    }
+
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const wsUrl = `${protocol}//${window.location.host}`;
+
+    try {
+      this.ws = new WebSocket(wsUrl);
+    } catch {
+      this._scheduleReconnect();
+      return;
+    }
+
+    this.ws.addEventListener("open", () => {
+      this.reconnectAttempts = 0;
+      this._setTransportStatus("connected");
+      clearInterval(this.pingTimer);
+      this.pingTimer = setInterval(() => {
+        this._send({ type: "ping" });
+      }, 25000);
+    });
+
+    this.ws.addEventListener("message", (event) => {
+      try {
+        const msg = JSON.parse(event.data);
+        if (msg && typeof msg.type === "string") {
+          this.onEvent(msg.type, msg.data);
+        }
+      } catch {
+        // Ignore malformed frames
+      }
+    });
+
+    this.ws.addEventListener("close", () => {
+      clearInterval(this.pingTimer);
+      this.ws = null;
+      if (!this.closedIntentionally) {
+        this._scheduleReconnect();
+      }
+    });
+
+    this.ws.addEventListener("error", () => {
+      // 'close' event will follow and schedule backoff reconnect
+    });
+  }
+
+  _scheduleReconnect() {
+    this.reconnectAttempts += 1;
+    const delayMs = Math.min(15000, 1000 * Math.pow(2, Math.min(this.reconnectAttempts - 1, 4)));
+    this._setTransportStatus(this.reconnectAttempts >= 3 ? "offline" : "reconnecting");
+
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = setTimeout(() => {
+      this._connectSocket();
+    }, delayMs);
+  }
+
+  _send(payload) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(payload));
+    }
+  }
+
+  async _requestJson(url, options = {}) {
+    const res = await fetch(url, {
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      ...options,
+    });
+    let body = null;
+    try {
+      body = await res.json();
+    } catch {
+      body = null;
+    }
+    if (!res.ok) {
+      const msg = (body && (body.error || body.message)) || `HTTP ${res.status}`;
+      const err = new Error(msg);
+      err.status = res.status;
+      err.body = body;
+      throw err;
+    }
+    return body;
+  }
+
+  fetchState() {
+    return this._requestJson("/api/state", { method: "GET" });
+  }
+
+  connectTikTok(username) {
+    return this._requestJson("/api/tiktok/connect", {
+      method: "POST",
+      body: JSON.stringify({ username }),
+    });
+  }
+
+  disconnectTikTok() {
+    return this._requestJson("/api/tiktok/disconnect", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  simulateComment({ username, text }) {
+    return this._requestJson("/api/simulate/comment", {
+      method: "POST",
+      body: JSON.stringify({ username, text }),
+    });
+  }
+
+  simulateGift({ username, giftId, repeatCount = 1, cityCode = "" }) {
+    const payload = { username, giftId, repeatCount: Number(repeatCount) || 1 };
+    if (cityCode) payload.cityCode = cityCode;
+    return this._requestJson("/api/simulate/gift", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  setDemoBot({ enabled, speed }) {
+    const payload = {};
+    if (typeof enabled === "boolean") payload.enabled = enabled;
+    if (speed) payload.speed = speed;
+    return this._requestJson("/api/simulate/bot", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  resetGame() {
+    return this._requestJson("/api/game/reset", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+}

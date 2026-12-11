@@ -1,0 +1,119 @@
+# AGENTS.md — AI Coding Agent Guide for `sehirler-yarisiyor`
+
+This document equips future AI coding agents and human contributors with the exact architectural invariants, Turkish locale rules, cross-platform constraints, API/WebSocket contracts, and verification commands for **Şehirler Yarışıyor**.
+
+---
+
+## 1. Project Overview
+
+**Şehirler Yarışıyor** is a real-time, zero-bundler interactive TikTok Live game built on Node.js (`>=20.0.0`, pure ESM) and vanilla browser ES Modules. Viewers join one of Turkey's 81 provinces via chat comments and send TikTok gifts to construct buildings (`kulube` → `ev` → `apartman` → `gokdelen` → `anit`), level up cities (`Boş` → `Köy` → `Kasaba` → `İlçe` → `Metropol` → `Başkent`), and trigger `#1` leadership takeovers on a live SVG map designed for desktop Studio (`16:9`), TikTok vertical broadcasts (`9:16`), and OBS Studio Browser Sources.
+
+---
+
+## 2. Non-Negotiable Engineering Rules
+
+### 2.1 Cross-Platform (Windows 10/11 + macOS)
+1. **Pure ESM (`"type": "module"`), Node `>=20.0.0`:** Never mix CommonJS `require()` into `server/` or `tests/`.
+2. **Zero Native C++ Dependencies:** Keep `package.json` strictly pure-JS (`express`, `ws`, `tiktok-live-connector`). Never introduce `node-gyp`, `canvas`, `sharp`, `better-sqlite3`, or platform-specific bundler binaries.
+3. **Pure Node npm Scripts:** Never use bash-only syntax (`rm -rf`, `export FOO=1`, `NODE_ENV=... cmd`) in `package.json`. Keep `start`, `dev`, and `test` runnable in Windows PowerShell, Command Prompt, and macOS zsh.
+4. **Safe Path Handling:** Always construct filesystem paths with `path.join(...)` / `path.resolve(...)` and `fileURLToPath(import.meta.url)`.
+5. **Line Endings:** Enforce LF (`\n`) via `.gitattributes` and `.editorconfig`.
+
+### 2.2 Turkish Locale Rules (`tr-TR`)
+- JavaScript's default `.toLowerCase()` corrupts Turkish `İ` (`U+0130` → `i\u0307`) and `I` (`U+0049` → `i` instead of `ı`).
+- **Always** normalize Turkish user input via `normalizeTurkishText()` in `server/cities-data.js` (`.toLocaleLowerCase('tr-TR')` + combining mark stripping + canonical ASCII folding) for matching.
+- **Always display** official Turkish orthography in UI and payloads (`İstanbul`, `İzmir`, `Şanlıurfa`, `Diyarbakır`, `Muğla`, `Çanakkale`, `Ağrı`, `Iğdır`, `Kırklareli`, `Gümüşhane`, `Kahramanmaraş`).
+- **Prevent False Positives:** Short aliases (`ist`, `ank`, `ts`) must only match whole tokens, never substrings (e.g., `"bunu cok isterim"` must NOT match `ist`). Numeric plate codes (`01`–`81`) must only match standalone messages or explicit command arguments (`!katil 34`), never arbitrary numbers in sentences (`"34 yasindayim"`).
+
+### 2.3 OBS Studio & Broadcast Performance
+- Avoid heavy `backdrop-filter: blur()` over transparent OBS Browser Source backgrounds (causes dark compositing halos in OBS CEF).
+- Keep SVG animations GPU-composited (`transform`, `opacity`), cap concurrent floating `+Ev` burst particles, and honor `@media (prefers-reduced-motion: reduce)`.
+- Respect TikTok Live `9:16` safe zones (top ~12.5% streamer bar, bottom ~33% chat & gift area).
+
+---
+
+## 3. Repository File Map
+
+```text
+sehirler-yarisiyor/
+├── .editorconfig                 # UTF-8, LF, 2-space indentation
+├── .gitattributes                # Cross-platform LF normalization
+├── .gitignore                    # Node/OS ignore rules
+├── package.json                  # Pure ESM, Node >=20, 3 pure-JS deps
+├── README.md                     # Turkish user, Windows/macOS, and OBS setup guide
+├── AGENTS.md                     # This file
+├── ROADMAP.md                    # Phased roadmap (v1.0 -> v2.0)
+├── CHANGELOG.md                  # Keep a Changelog history
+├── server/
+│   ├── index.js                  # createAppServer() factory + Express static + REST + WS
+│   ├── game-engine.js            # GameEngine class (81 cities, combos, rankings, takeovers)
+│   ├── cities-data.js            # TURKEY_CITIES (01..81), aliases, normalizeTurkishText, matchCityFromComment
+│   ├── gift-catalog.js           # GIFT_CATALOG, BUILDING_TIERS, resolveGift, resolveBuildingTier
+│   ├── tiktok-bridge.js          # TikTokBridge wrapping tiktok-live-connector v2 with streak-delta dedup
+│   └── simulator.js              # DemoSimulator (slow/normal/fast/chaos Turkish viewer bot)
+├── tests/
+│   └── game-engine.test.js       # node --test unit + REST + WebSocket integration tests
+└── public/
+    ├── index.html                # Semantic HTML5 shell & DOM contract
+    ├── css/
+    │   ├── tokens.css            # Anatolian Cartographic Broadcast design tokens
+    │   ├── layout.css            # 16:9 Studio, 9:16 TikTok Broadcast, OBS transparent/chroma
+    │   ├── components.css        # Leaderboards, ticker, gift legend, streamer drawer
+    │   └── map-animations.css    # SVG choropleth, house pop-ins, crowns, takeover banner
+    └── js/
+        ├── data/
+        │   └── turkey-map-paths.js # 81-province SVG paths + centroids (viewBox 0 0 1007.478 527.323)
+        ├── ws-client.js          # Auto-reconnecting WS client + offline fallback
+        ├── map-renderer.js       # SVG map rendering, badges, crowns, +Ev bursts
+        ├── hud-controller.js     # Leaderboards, feed, gift legend, takeover banners
+        ├── streamer-panel.js     # Live @user connect, bot controls, manual sim, OBS URL copy
+        └── app.js                # Bootstrap, URL query param parser, module wiring
+```
+
+---
+
+## 4. REST API & WebSocket Contracts
+
+### 4.1 REST Endpoints (`server/index.js`)
+| Method | Endpoint | Body | Response |
+| --- | --- | --- | --- |
+| `GET` | `/api/health` | — | `{ ok, mode, tiktokConnected, username, simulationEnabled, simulationSpeed, uptimeMs, version }` |
+| `GET` | `/api/state` | — | Full snapshot (`round`, `leaderCode`, `cities`, `topCities`, `topBuilders`, `recentEvents`, `stats`, `giftCatalog`, `cityLevels`, `tiktok`, `simulation`) |
+| `POST` | `/api/tiktok/connect` | `{ username }` | `{ ok: true, tiktok }` or `400`/`502` `{ ok: false, error, tiktok? }` |
+| `POST` | `/api/tiktok/disconnect` | — | `{ ok: true, tiktok }` |
+| `POST` | `/api/simulate/comment` | `{ username, text }` | `{ ok: true, matched, event? }` |
+| `POST` | `/api/simulate/gift` | `{ username, giftId, repeatCount?, cityCode?, giftName?, diamondCount? }` | `{ ok: true, event, takeover }` |
+| `POST` | `/api/simulate/bot` | `{ enabled?, speed? }` | `{ ok: true, simulation }` (`speed`: `slow` \| `normal` \| `fast` \| `chaos`) |
+| `POST` | `/api/game/reset` | — | `{ ok: true, state }` |
+
+### 4.2 WebSocket Protocol (`ws://host:port`)
+Every frame is a JSON envelope `{ "type": string, "data": object }`:
+
+- **Server → Client:**
+  - `state:sync`: Full game state (sent immediately on connect and on round reset).
+  - `player:join`: Viewer joined or switched city (`cityCode`, `cityName`, `previousCityCode`, `switched`, `city`, `stats`).
+  - `city:build`: Gift built houses (`cityCode`, `cityName`, `gift`, `repeatCount`, `housesAdded`, `coinsAdded`, `visualTier`, `combo`, `leveledUp`, `city`, `topCities`, `topBuilders`, `stats`).
+  - `city:takeover`: `#1` leader changed (`newLeader`, `previousLeader`, `triggerPlayer`, `round`).
+  - `tiktok:status`: `{ state: "disconnected"|"connecting"|"connected"|"error", username, roomId, message, updatedAt }`.
+  - `sim:status`: `{ enabled, speed, intervalMs }`.
+  - `pong`: `{ ts }`.
+- **Client → Server:**
+  - `{ "type": "ping" }`
+  - `{ "type": "request:sync" }`
+
+### 4.3 TikTok Streak Deduplication (`server/tiktok-bridge.js`)
+For streakable TikTok gifts (`giftType === 1`), `TikTokBridge.processGiftPayload()` tracks `lastRepeatCount` per `(userId, giftId, groupId)` and emits only the positive delta (`repeatCount - lastRepeatCount`). When `repeatEnd === true`, the tracker key is deleted. Never bypass this logic when wiring new gift handlers.
+
+---
+
+## 5. Testing & Verification
+
+```bash
+# Run all unit & HTTP/WS integration tests (uses PORT=0)
+npm test
+
+# Run server locally for manual or browser QA
+npm start
+```
+
+When modifying `server/cities-data.js`, `server/game-engine.js`, or `server/tiktok-bridge.js`, always add or update corresponding assertions in `tests/game-engine.test.js` and confirm `npm test` passes with zero failures.

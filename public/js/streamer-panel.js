@@ -1,0 +1,409 @@
+/**
+ * Streamer Control Drawer & Broadcast Tools Controller
+ *
+ * Wires TikTok Live @username connect/disconnect, Demo Bot toggle + speed,
+ * Manual Comment & Manual Gift simulation forms, 16:9 / 9:16 layout switch,
+ * OBS background mode (sea / transparent / chroma), TikTok Safe Zone guide,
+ * OBS Browser Source URL copy helper, Sound toggle, and Round Reset.
+ */
+
+export class StreamerPanel {
+  constructor({ wsClient, soundFx, initialConfig, onConfigChange } = {}) {
+    this.wsClient = wsClient;
+    this.soundFx = soundFx;
+    this.config = {
+      layout: initialConfig?.layout || "16x9",
+      bg: initialConfig?.bg || "sea",
+      obs: Boolean(initialConfig?.obs),
+      safezone: Boolean(initialConfig?.safezone),
+    };
+    this.onConfigChange =
+      typeof onConfigChange === "function" ? onConfigChange : () => {};
+
+    this.drawerOpen = false;
+    this.botEnabled = false;
+    this.botSpeed = "normal";
+    this.resetArmed = false;
+    this.resetArmTimer = null;
+
+    this.el = {
+      app: document.getElementById("app"),
+      drawer: document.getElementById("streamer-drawer"),
+      backdrop: document.getElementById("drawer-backdrop"),
+      btnDrawerToggle: document.getElementById("btn-drawer-toggle"),
+      fabDrawerToggle: document.getElementById("fab-drawer-toggle"),
+      btnDrawerClose: document.getElementById("btn-drawer-close"),
+
+      btnLayoutToggle: document.getElementById("btn-layout-toggle"),
+      layoutToggleLabel: document.getElementById("layout-toggle-label"),
+      btnSoundToggle: document.getElementById("btn-sound-toggle"),
+      iconSoundOn: document.getElementById("icon-sound-on"),
+      iconSoundOff: document.getElementById("icon-sound-off"),
+
+      formTikTok: document.getElementById("form-tiktok-connect"),
+      inputTikTokUser: document.getElementById("input-tiktok-username"),
+      btnTikTokConnect: document.getElementById("btn-tiktok-connect"),
+      btnTikTokDisconnect: document.getElementById("btn-tiktok-disconnect"),
+      tiktokDrawerStatus: document.getElementById("tiktok-drawer-status"),
+
+      btnBotToggle: document.getElementById("btn-bot-toggle"),
+      selectBotSpeed: document.getElementById("select-bot-speed"),
+
+      formSimComment: document.getElementById("form-sim-comment"),
+      inputSimCommentUser: document.getElementById("input-sim-comment-user"),
+      inputSimCommentText: document.getElementById("input-sim-comment-text"),
+
+      formSimGift: document.getElementById("form-sim-gift"),
+      inputSimGiftUser: document.getElementById("input-sim-gift-user"),
+      inputSimGiftCity: document.getElementById("input-sim-gift-city"),
+      selectSimGiftId: document.getElementById("select-sim-gift-id"),
+      inputSimGiftCount: document.getElementById("input-sim-gift-count"),
+
+      controlLayout: document.getElementById("control-layout"),
+      controlBg: document.getElementById("control-bg"),
+      btnSafezoneToggle: document.getElementById("btn-safezone-toggle"),
+      inputObsUrl: document.getElementById("input-obs-url"),
+      btnCopyObsUrl: document.getElementById("btn-copy-obs-url"),
+      btnGameReset: document.getElementById("btn-game-reset"),
+    };
+
+    this._bindEvents();
+    this.applyConfig();
+    this.syncSoundIcon();
+  }
+
+  _bindEvents() {
+    // Drawer open / close
+    const toggleDrawer = () => this.setDrawerOpen(!this.drawerOpen);
+    this.el.btnDrawerToggle?.addEventListener("click", toggleDrawer);
+    this.el.fabDrawerToggle?.addEventListener("click", toggleDrawer);
+    this.el.btnDrawerClose?.addEventListener("click", () => this.setDrawerOpen(false));
+    this.el.backdrop?.addEventListener("click", () => this.setDrawerOpen(false));
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && this.drawerOpen) {
+        this.setDrawerOpen(false);
+      }
+    });
+
+    // Header quick layout toggle
+    this.el.btnLayoutToggle?.addEventListener("click", () => {
+      const next = this.config.layout === "9x16" ? "16x9" : "9x16";
+      this.setLayout(next);
+    });
+
+    // Sound toggle
+    this.el.btnSoundToggle?.addEventListener("click", () => {
+      if (!this.soundFx) return;
+      const enabled = this.soundFx.toggle();
+      try {
+        localStorage.setItem("sy_sound", enabled ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
+      this.syncSoundIcon();
+      if (enabled) this.soundFx.playBuild(10);
+    });
+
+    // TikTok Connect / Disconnect
+    this.el.formTikTok?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = (this.el.inputTikTokUser?.value || "").trim().replace(/^@+/, "");
+      if (!username) {
+        this._setTikTokMessage("Lütfen bir TikTok kullanıcı adı girin.", true);
+        return;
+      }
+      this._setTikTokMessage(`@${username} yayınına bağlanılıyor...`, false);
+      if (this.el.btnTikTokConnect) this.el.btnTikTokConnect.disabled = true;
+      try {
+        await this.wsClient.connectTikTok(username);
+      } catch (err) {
+        this._setTikTokMessage(err.message || "TikTok bağlantısı başarısız.", true);
+      } finally {
+        if (this.el.btnTikTokConnect) this.el.btnTikTokConnect.disabled = false;
+      }
+    });
+
+    this.el.btnTikTokDisconnect?.addEventListener("click", async () => {
+      try {
+        await this.wsClient.disconnectTikTok();
+      } catch (err) {
+        this._setTikTokMessage(err.message || "Bağlantı kesilemedi.", true);
+      }
+    });
+
+    // Demo Bot toggle + speed
+    this.el.btnBotToggle?.addEventListener("click", async () => {
+      try {
+        const res = await this.wsClient.setDemoBot({
+          enabled: !this.botEnabled,
+          speed: this.el.selectBotSpeed?.value || this.botSpeed,
+        });
+        if (res?.simulation) this.syncSimulation(res.simulation);
+      } catch {
+        // ignore
+      }
+    });
+
+    this.el.selectBotSpeed?.addEventListener("change", async () => {
+      const speed = this.el.selectBotSpeed.value;
+      this.botSpeed = speed;
+      if (this.botEnabled) {
+        try {
+          const res = await this.wsClient.setDemoBot({ enabled: true, speed });
+          if (res?.simulation) this.syncSimulation(res.simulation);
+        } catch {
+          // ignore
+        }
+      }
+    });
+
+    // Manual Comment Simulator
+    this.el.formSimComment?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = (this.el.inputSimCommentUser?.value || "izleyici_34").trim();
+      const text = (this.el.inputSimCommentText?.value || "").trim();
+      if (!text) return;
+      try {
+        await this.wsClient.simulateComment({ username, text });
+        if (this.el.inputSimCommentText) this.el.inputSimCommentText.value = "";
+      } catch {
+        // ignore
+      }
+    });
+
+    // Manual Gift Simulator
+    this.el.formSimGift?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = (this.el.inputSimGiftUser?.value || "insaatci_06").trim();
+      const giftId = this.el.selectSimGiftId?.value || "rose";
+      const repeatCount = Number(this.el.inputSimGiftCount?.value || 1);
+      const cityCode = (this.el.inputSimGiftCity?.value || "").trim();
+      try {
+        await this.wsClient.simulateGift({ username, giftId, repeatCount, cityCode });
+      } catch {
+        // ignore
+      }
+    });
+
+    // One-click Quick Gift buttons
+    document.querySelectorAll(".quick-gift-btn[data-quick-gift]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const giftId = btn.getAttribute("data-quick-gift") || "rose";
+        const username = (this.el.inputSimGiftUser?.value || "mert_34").trim();
+        const cityCode = (this.el.inputSimGiftCity?.value || "").trim();
+        try {
+          await this.wsClient.simulateGift({ username, giftId, repeatCount: 1, cityCode });
+        } catch {
+          // ignore
+        }
+      });
+    });
+
+    // Segmented Layout controls in drawer
+    this.el.controlLayout?.querySelectorAll("[data-set-layout]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = btn.getAttribute("data-set-layout");
+        if (next === "16x9" || next === "9x16") {
+          this.setLayout(next);
+        }
+      });
+    });
+
+    // Segmented Background controls in drawer
+    this.el.controlBg?.querySelectorAll("[data-set-bg]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = btn.getAttribute("data-set-bg");
+        if (next === "sea" || next === "transparent" || next === "chroma") {
+          this.setBg(next);
+        }
+      });
+    });
+
+    // Safe Zone Guide toggle
+    this.el.btnSafezoneToggle?.addEventListener("click", () => {
+      this.config.safezone = !this.config.safezone;
+      this.applyConfig();
+    });
+
+    // Copy OBS Browser Source URL
+    this.el.btnCopyObsUrl?.addEventListener("click", async () => {
+      const url = this.el.inputObsUrl?.value || this._buildObsUrl();
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(url);
+        } else if (this.el.inputObsUrl) {
+          this.el.inputObsUrl.select();
+          document.execCommand("copy");
+        }
+        const orig = this.el.btnCopyObsUrl.textContent;
+        this.el.btnCopyObsUrl.textContent = "Kopyalandı!";
+        setTimeout(() => {
+          if (this.el.btnCopyObsUrl) this.el.btnCopyObsUrl.textContent = orig;
+        }, 1600);
+      } catch {
+        // fallback: highlight text for manual copy
+        this.el.inputObsUrl?.select();
+      }
+    });
+
+    // Round Reset (2-click safety confirmation so streamers never reset accidentally)
+    this.el.btnGameReset?.addEventListener("click", async () => {
+      if (!this.resetArmed) {
+        this.resetArmed = true;
+        this.el.btnGameReset.textContent = "Emin misiniz? Tekrar Tıklayın";
+        clearTimeout(this.resetArmTimer);
+        this.resetArmTimer = setTimeout(() => {
+          this.resetArmed = false;
+          if (this.el.btnGameReset) this.el.btnGameReset.textContent = "Yeni Tur / Sıfırla";
+        }, 3500);
+        return;
+      }
+      clearTimeout(this.resetArmTimer);
+      this.resetArmed = false;
+      this.el.btnGameReset.textContent = "Sıfırlanıyor...";
+      try {
+        await this.wsClient.resetGame();
+      } finally {
+        if (this.el.btnGameReset) this.el.btnGameReset.textContent = "Yeni Tur / Sıfırla";
+      }
+    });
+  }
+
+  /**
+   * Called when user clicks a province on the map in Studio mode — pre-fills sim forms.
+   */
+  selectCityForSimulation(code, name) {
+    if (this.el.inputSimGiftCity) {
+      this.el.inputSimGiftCity.value = code;
+    }
+    if (this.el.inputSimCommentText && !this.el.inputSimCommentText.value) {
+      this.el.inputSimCommentText.value = name;
+    }
+  }
+
+  setDrawerOpen(open) {
+    this.drawerOpen = Boolean(open);
+    const val = this.drawerOpen ? "open" : "closed";
+    document.body.setAttribute("data-drawer", val);
+    this.el.app?.setAttribute("data-drawer", val);
+    this.el.drawer?.classList.toggle("is-open", this.drawerOpen);
+    this.el.backdrop?.classList.toggle("is-open", this.drawerOpen);
+    this.el.btnDrawerToggle?.setAttribute("aria-expanded", String(this.drawerOpen));
+  }
+
+  setLayout(layout) {
+    this.config.layout = layout;
+    try {
+      localStorage.setItem("sy_layout", layout);
+    } catch {
+      // ignore
+    }
+    this.applyConfig();
+  }
+
+  setBg(bg) {
+    this.config.bg = bg;
+    this.applyConfig();
+  }
+
+  applyConfig() {
+    const targets = [document.body, this.el.app].filter(Boolean);
+    for (const t of targets) {
+      t.setAttribute("data-layout", this.config.layout);
+      t.setAttribute("data-bg", this.config.bg);
+      t.setAttribute("data-obs", this.config.obs ? "1" : "0");
+      t.setAttribute("data-safezone", this.config.safezone ? "1" : "0");
+    }
+
+    if (this.el.layoutToggleLabel) {
+      this.el.layoutToggleLabel.textContent =
+        this.config.layout === "9x16" ? "9:16 TikTok" : "16:9 Stüdyo";
+    }
+
+    this.el.controlLayout?.querySelectorAll("[data-set-layout]").forEach((btn) => {
+      const active = btn.getAttribute("data-set-layout") === this.config.layout;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+
+    this.el.controlBg?.querySelectorAll("[data-set-bg]").forEach((btn) => {
+      const active = btn.getAttribute("data-set-bg") === this.config.bg;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+
+    if (this.el.btnSafezoneToggle) {
+      this.el.btnSafezoneToggle.classList.toggle("is-active", this.config.safezone);
+      this.el.btnSafezoneToggle.setAttribute("aria-pressed", String(this.config.safezone));
+    }
+
+    if (this.el.inputObsUrl) {
+      this.el.inputObsUrl.value = this._buildObsUrl();
+    }
+
+    this.onConfigChange(this.config);
+  }
+
+  _buildObsUrl() {
+    if (typeof window === "undefined") return "";
+    const base = `${window.location.origin}${window.location.pathname}`;
+    const params = new URLSearchParams();
+    params.set("layout", this.config.layout);
+    params.set("obs", "1");
+    if (this.config.bg !== "sea") {
+      params.set("bg", this.config.bg);
+    }
+    return `${base}?${params.toString()}`;
+  }
+
+  syncSoundIcon() {
+    const enabled = this.soundFx ? this.soundFx.isEnabled() : false;
+    if (this.el.iconSoundOn) this.el.iconSoundOn.hidden = !enabled;
+    if (this.el.iconSoundOff) this.el.iconSoundOff.hidden = enabled;
+    this.el.btnSoundToggle?.setAttribute("aria-pressed", String(enabled));
+    this.el.btnSoundToggle?.classList.toggle("is-active", enabled);
+  }
+
+  syncSimulation(sim) {
+    if (!sim) return;
+    if (typeof sim.enabled === "boolean") {
+      this.botEnabled = sim.enabled;
+    }
+    if (sim.speed) {
+      this.botSpeed = sim.speed;
+      if (this.el.selectBotSpeed) this.el.selectBotSpeed.value = sim.speed;
+    }
+    if (this.el.btnBotToggle) {
+      this.el.btnBotToggle.setAttribute("data-bot-enabled", String(this.botEnabled));
+      this.el.btnBotToggle.classList.toggle("is-active", this.botEnabled);
+      this.el.btnBotToggle.textContent = this.botEnabled
+        ? "Demo Botu Durdur"
+        : "Demo Botu Başlat";
+    }
+  }
+
+  syncTikTok(tiktok) {
+    if (!tiktok) return;
+    if (tiktok.username && this.el.inputTikTokUser && !this.el.inputTikTokUser.value) {
+      this.el.inputTikTokUser.value = tiktok.username;
+    }
+    const connected = tiktok.state === "connected";
+    if (this.el.btnTikTokDisconnect) {
+      this.el.btnTikTokDisconnect.disabled = !connected && tiktok.state !== "connecting";
+    }
+    const statusMap = {
+      connected: `@${tiktok.username} canlı yayınına bağlı.`,
+      connecting: `@${tiktok.username} yayınına bağlanılıyor...`,
+      error: tiktok.message || "TikTok bağlantı hatası.",
+      disconnected: "TikTok yayını bağlı değil (Demo modu kullanılabilir).",
+    };
+    this._setTikTokMessage(statusMap[tiktok.state] || statusMap.disconnected, tiktok.state === "error");
+  }
+
+  _setTikTokMessage(message, isError) {
+    if (!this.el.tiktokDrawerStatus) return;
+    this.el.tiktokDrawerStatus.textContent = message;
+    this.el.tiktokDrawerStatus.classList.toggle("is-error", Boolean(isError));
+  }
+}

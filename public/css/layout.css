@@ -1,0 +1,413 @@
+/* ==========================================================================
+   Şehirler Yarışıyor — Dual Layout Architecture (16:9 Studio & 9:16 TikTok)
+   Owned by: style-dev
+   ========================================================================== */
+
+/* === CANVAS & BACKGROUND MODES === */
+body,
+.app-shell {
+  background-color: var(--bg-sea-deep);
+}
+
+.app-shell {
+  position: relative;
+  width: 100%;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  background-image:
+    radial-gradient(ellipse 75% 65% at 50% 48%, var(--bg-sea-mid) 0%, var(--bg-sea-deep) 74%),
+    repeating-radial-gradient(
+      ellipse 70% 55% at 50% 48%,
+      transparent 0,
+      transparent 58px,
+      rgba(23, 46, 69, 0.34) 58px,
+      rgba(23, 46, 69, 0.34) 59px
+    );
+}
+
+/* OBS Transparent Mode */
+body[data-bg="transparent"],
+[data-bg="transparent"] .app-shell,
+.app-shell[data-bg="transparent"] {
+  background: var(--obs-transparent-bg) !important;
+  background-image: none !important;
+}
+
+/* OBS Chroma Key Green Mode */
+body[data-bg="chroma"],
+[data-bg="chroma"] .app-shell,
+.app-shell[data-bg="chroma"] {
+  background: var(--obs-chroma-green) !important;
+  background-image: none !important;
+}
+
+/* OBS Clean Mode — hides studio chrome & drawer triggers */
+[data-obs="1"] .obs-hide,
+[data-obs="1"] .studio-only,
+[data-obs="1"] .drawer-toggle-btn,
+[data-obs="1"] .fab-drawer-toggle,
+[data-obs="1"] .streamer-drawer,
+[data-obs="1"] .drawer-backdrop {
+  display: none !important;
+}
+
+/* ==========================================================================
+   MODE A: 16:9 STUDIO / DESKTOP BROADCAST (Default)
+   ========================================================================== */
+
+.broadcast-header {
+  position: relative;
+  z-index: var(--z-hud);
+  min-height: var(--header-height);
+  padding: var(--space-2) var(--space-4);
+  background: var(--bg-studio-chrome);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-shrink: 0;
+}
+
+.broadcast-main {
+  position: relative;
+  z-index: var(--z-map);
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--sidebar-width);
+  gap: var(--space-3);
+  padding: var(--space-3);
+  min-height: 0;
+  height: calc(100dvh - var(--header-height));
+  max-width: 1920px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.panel-left,
+.panel-right {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+  z-index: var(--z-hud);
+}
+
+.map-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-2);
+  gap: var(--space-2);
+}
+
+.map-canvas-wrap {
+  position: relative;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.map-burst-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: var(--z-burst);
+}
+
+/* 9:16-only compact strips are hidden in 16:9 Studio mode */
+.podium-strip,
+.gift-strip-compact,
+.ticker-bar-compact,
+.fab-drawer-toggle {
+  display: none;
+}
+
+/* ==========================================================================
+   16:9 RESPONSIVE BREAKPOINTS (1024px, 768px, 375px)
+   ========================================================================== */
+
+/* Compact Desktop (1024px – 1279px) */
+@media (max-width: 1279px) {
+  :root {
+    --sidebar-width: 240px;
+  }
+
+  .broadcast-main {
+    gap: var(--space-2);
+    padding: var(--space-2);
+  }
+}
+
+/* Tablet Landscape / Portrait (<= 1023px, e.g. 768x1024) */
+@media (max-width: 1023px) {
+  .broadcast-header {
+    flex-wrap: wrap;
+    padding: var(--space-2) var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .broadcast-main {
+    height: auto;
+    min-height: calc(100dvh - var(--header-height));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto;
+    align-items: start;
+  }
+
+  .map-stage {
+    grid-column: 1 / -1;
+    order: -1;
+    padding: var(--space-1) 0;
+  }
+
+  .map-canvas-wrap {
+    aspect-ratio: 1007 / 527;
+    max-height: 46dvh;
+    flex: none;
+  }
+
+  .panel-left,
+  .panel-right {
+    max-height: 480px;
+  }
+}
+
+/* Narrow Mobile in 16:9 fallback (<= 639px, e.g. 375x812) */
+@media (max-width: 639px) {
+  .broadcast-main {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-2);
+    gap: var(--space-2);
+  }
+
+  .panel-left,
+  .panel-right {
+    max-height: 360px;
+  }
+
+  .map-canvas-wrap {
+    min-height: 190px;
+  }
+}
+
+/* ==========================================================================
+   MODE B: 9:16 TIKTOK LIVE VERTICAL BROADCAST
+   ========================================================================== */
+
+body[data-layout="9x16"] {
+  background-color: var(--bg-studio-chrome);
+}
+
+body[data-layout="9x16"][data-bg="transparent"],
+body[data-layout="9x16"][data-bg="chroma"] {
+  background-color: inherit;
+}
+
+body[data-layout="9x16"] .app-shell,
+.app-shell[data-layout="9x16"] {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 auto;
+  overflow: hidden;
+  padding-top: calc(12.5vh + 6px);
+  padding-top: calc(12.5dvh + 6px);
+  padding-bottom: calc(33vh + 6px);
+  padding-bottom: calc(33dvh + 6px);
+  justify-content: flex-start;
+}
+
+/* Center a crisp 9:16 broadcast frame when viewed on desktop monitors */
+@media (min-width: 600px) {
+  body[data-layout="9x16"] .app-shell,
+  .app-shell[data-layout="9x16"] {
+    width: min(100vw, calc(100dvh * 9 / 16));
+    max-width: 480px;
+    border-left: 1px solid var(--border-subtle);
+    border-right: 1px solid var(--border-subtle);
+    box-shadow: 0 0 48px rgba(0, 0, 0, 0.6);
+  }
+
+  body[data-layout="9x16"][data-bg="transparent"] .app-shell,
+  .app-shell[data-layout="9x16"][data-bg="transparent"],
+  body[data-layout="9x16"][data-bg="chroma"] .app-shell,
+  .app-shell[data-layout="9x16"][data-bg="chroma"] {
+    border-color: transparent;
+    box-shadow: none;
+  }
+}
+
+/* Compact single-row header inside 9:16 safe area */
+body[data-layout="9x16"] .broadcast-header,
+.app-shell[data-layout="9x16"] .broadcast-header {
+  min-height: 36px;
+  padding: 5px 10px;
+  margin: 0 10px 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-panel);
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+body[data-layout="9x16"] .header-actions,
+.app-shell[data-layout="9x16"] .header-actions {
+  display: none;
+}
+
+/* Hide full desktop side panels in 9:16; use compact vertical strips */
+body[data-layout="9x16"] .panel-left,
+body[data-layout="9x16"] .panel-right,
+.app-shell[data-layout="9x16"] .panel-left,
+.app-shell[data-layout="9x16"] .panel-right {
+  display: none;
+}
+
+body[data-layout="9x16"] .broadcast-main,
+.app-shell[data-layout="9x16"] .broadcast-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  padding: 0 10px;
+  gap: 6px;
+  overflow: hidden;
+}
+
+body[data-layout="9x16"] .map-stage,
+.app-shell[data-layout="9x16"] .map-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  padding: 0;
+  gap: 6px;
+  justify-content: space-between;
+}
+
+body[data-layout="9x16"] .map-canvas-wrap,
+.app-shell[data-layout="9x16"] .map-canvas-wrap {
+  flex: 1 1 auto;
+  min-height: 120px;
+  max-height: none;
+  aspect-ratio: auto;
+}
+
+/* Show compact 9:16 strips */
+body[data-layout="9x16"] .podium-strip,
+.app-shell[data-layout="9x16"] .podium-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  padding: 0 10px;
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+
+body[data-layout="9x16"] .gift-strip-compact,
+.app-shell[data-layout="9x16"] .gift-strip-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+body[data-layout="9x16"] .ticker-bar-compact,
+.app-shell[data-layout="9x16"] .ticker-bar-compact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+body[data-layout="9x16"] .join-cta-pill,
+.app-shell[data-layout="9x16"] .join-cta-pill {
+  display: none;
+}
+
+/* Discreet top-right floating gear in 9:16 mode */
+body[data-layout="9x16"] .fab-drawer-toggle,
+.app-shell[data-layout="9x16"] .fab-drawer-toggle {
+  display: inline-flex;
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: calc(var(--z-safezone) + 1);
+  background: var(--surface-panel-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  opacity: 0.78;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+body[data-layout="9x16"] .fab-drawer-toggle:hover,
+body[data-layout="9x16"] .fab-drawer-toggle:focus-visible,
+.app-shell[data-layout="9x16"] .fab-drawer-toggle:hover,
+.app-shell[data-layout="9x16"] .fab-drawer-toggle:focus-visible {
+  opacity: 1;
+}
+
+/* ==========================================================================
+   TIKTOK 9:16 SAFE-ZONE VISUAL GUIDE OVERLAY
+   ========================================================================== */
+
+.safezone-overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: var(--z-safezone);
+}
+
+[data-safezone="1"] .safezone-overlay,
+.safezone-overlay.is-visible {
+  display: block;
+}
+
+.safezone-top,
+.safezone-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(229, 57, 70, 0.14);
+  color: #ffd0d4;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.safezone-top {
+  top: 0;
+  height: var(--safe-top-9x16);
+  border-bottom: 2px dashed rgba(229, 57, 70, 0.75);
+}
+
+.safezone-bottom {
+  bottom: 0;
+  height: var(--safe-bottom-9x16);
+  border-top: 2px dashed rgba(230, 159, 36, 0.8);
+  background: rgba(230, 159, 36, 0.12);
+  color: #ffe3ad;
+}
