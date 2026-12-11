@@ -452,6 +452,9 @@ export class TurkeyMapRenderer {
     this._markRecent(code);
     this._renderAllProvinces();
 
+    // No rival on the board: the sabotage fizzled and the sender's city is untouched.
+    if (event.fizzled) return;
+
     const path = this.pathByCode.get(code);
     if (path) {
       const cls = event.blocked ? "is-shield-flash" : "is-sabotage-flash";
@@ -463,7 +466,7 @@ export class TurkeyMapRenderer {
 
     this._spawnTacticalBurst(
       prov,
-      event.blocked ? "🛡️ ENGEL!" : `⛈️ -${Number(event.damage || 0)} Ev`,
+      event.blocked ? "🛡️ ENGEL!" : `${event.gift?.emoji || "⛈️"} -${Number(event.damage || 0)} Ev`,
       event.blocked ? "shield" : "sabotage"
     );
 
@@ -492,19 +495,30 @@ export class TurkeyMapRenderer {
   }
 
   _spawnTacticalBurst(prov, label, kind) {
-    if (!this.burstLayerEl || !this.svgEl) return;
-    if (this.activeBursts.size >= 24) return;
+    if (!this.burstLayerEl) return;
+
+    // Shares the +Ev burst pool (an Array) and its MAX_CONCURRENT_BURSTS cap.
+    while (this.activeBursts.length >= MAX_CONCURRENT_BURSTS) {
+      const oldest = this.activeBursts.shift();
+      if (oldest && oldest.parentNode) oldest.remove();
+    }
+
     const node = document.createElement("div");
     node.className = `floating-burst floating-burst--${kind}`;
     node.textContent = label;
-    node.style.left = `${(prov.cx / 1007.478) * 100}%`;
-    node.style.top = `${(prov.cy / 527.323) * 100}%`;
+    node.style.left = `${(prov.cx / TURKEY_MAP_WIDTH) * 100}%`;
+    node.style.top = `${(prov.cy / TURKEY_MAP_HEIGHT) * 100}%`;
+
+    const cleanup = () => {
+      const idx = this.activeBursts.indexOf(node);
+      if (idx !== -1) this.activeBursts.splice(idx, 1);
+      if (node.parentNode) node.remove();
+    };
+    node.addEventListener("animationend", cleanup, { once: true });
+    setTimeout(cleanup, 1350);
+
+    this.activeBursts.push(node);
     this.burstLayerEl.appendChild(node);
-    this.activeBursts.add(node);
-    setTimeout(() => {
-      node.remove();
-      this.activeBursts.delete(node);
-    }, 1350);
   }
 
   _markRecent(code) {

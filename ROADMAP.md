@@ -15,24 +15,31 @@ This roadmap outlines the completed foundation (`v1.0`) and planned milestones f
 
 ---
 
-## v1.1 — Persistence, Round History & Streamer Presets (Next)
+## v1.1 — Competition & Tension Pack (Completed)
+- [x] Round timer (`3 dk` / `5 dk` / `10 dk` / `Sınırsız`) with `2x Altın Dakika` in the final 60 seconds and a `Tur Şampiyonu` overlay.
+- [x] Sabotage (`Fırtına`, `Meteor`) and `Kalkan` shield gifts, city mayors (`Belediye Başkanı`), team fire (`🔥 1.5x`), and the `KRİTİK FARK!` close-race banner.
+- [x] Viewer cities persist across rounds; gifts sent during the champion overlay are queued into the next round (`v1.1.2`).
+
+---
+
+## v1.2 — Persistence, Round History & Streamer Presets (Next)
 - [ ] **Zero-Native Persistence:** Optional local JSON snapshot auto-save (`data/state.json`) or Node built-in `node:sqlite` (once unflagged across target LTS releases) so accidental restarts never lose an active broadcast round.
 - [ ] **Round History & Hall of Fame:** Store winning cities, MVP builders, and total houses across rounds with a dedicated post-round podium summary card.
-- [ ] **Custom Gift Multiplier Presets:** Allow streamers to customize coin-to-house ratios and enable "2x Altın Saat (Happy Hour)" bonus windows from the Streamer Panel.
+- [ ] **Custom Gift Multiplier Presets:** Allow streamers to customize coin-to-house ratios and trigger manual "2x Altın Saat (Happy Hour)" bonus windows (beyond the automatic final-minute `Altın Dakika`) from the Streamer Panel.
 - [ ] **Streamer Config Export/Import:** Save and load OBS overlay preferences and custom gift tables as a single JSON file.
 
 ---
 
-## v1.2 — Custom Sound Packs, Audio Cues & City Battles
-- [ ] **Web Audio / Custom Sound Packs:** Built-in synthesized broadcast chimes plus drop-in streamer `.mp3`/`.ogg` sound packs for `Kulübe`, `Gökdelen`, `Anıt`, and `Liderlik Değişti` events with per-category volume sliders.
+## v1.3 — Custom Sound Packs & City Battles
+- [ ] **Custom Sound Packs:** Extend the built-in Web Audio cues (`public/js/sound-fx.js`) with drop-in streamer `.mp3`/`.ogg` sound packs for `Kulübe`, `Gökdelen`, `Anıt`, and `Liderlik Değişti` events with per-category volume sliders.
 - [ ] **City-vs-City Duel Mode (Derbi Modu):** Streamer picks 2 rival provinces (e.g., `İstanbul vs Ankara` or `İzmir vs Bursa`) for a timed 3-minute head-to-head sprint.
 - [ ] **Regional Alliances (7 Bölge Savaşı):** Toggleable mode aggregating all 81 provinces into Turkey's 7 geographical regions (`Marmara`, `Ege`, `Akdeniz`, `İç Anadolu`, `Karadeniz`, `Doğu Anadolu`, `Güneydoğu Anadolu`).
 - [ ] **Milestone Confetti & Landmark Badges:** Province-specific iconic silhouettes (e.g., Galata Tower, Anıtkabir, Saat Kulesi, Sümela) when a city reaches `Başkent` (Level 5).
 
 ---
 
-## v1.3 — Multi-Round Tournaments & Multi-Platform Bridges
-- [ ] **Timed Tournament Bracket:** Configurable countdown timer (5 / 10 / 15 min) with automatic round lock, winner celebration screen, and countdown to next round.
+## v1.4 — Tournaments & Multi-Platform Bridges
+- [ ] **Tournament Bracket:** Chain multiple timed rounds into a bracket/season with cumulative standings (single-round timers and the champion screen already shipped in v1.1).
 - [ ] **Twitch & YouTube Live Bridges:** Pluggable adapter interface (`LiveBridge`) alongside `TikTokBridge` so streamers can run cross-platform broadcasts (TikTok + YouTube + Twitch simultaneously).
 - [ ] **Viewer Profile Badges:** Display TikTok subscriber/gifter level badges and persistent season builder ranks.
 - [ ] **Moderator Commands:** Allow trusted chat moderators to trigger `!sifirla`, `!mutlu-saat`, or `!duello 34 06` directly from chat.

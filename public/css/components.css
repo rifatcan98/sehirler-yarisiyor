@@ -1191,7 +1191,8 @@ body[data-layout="9x16"] .stat-value,
   text-align: center;
 }
 
-.close-race-banner[hidden] {
+.close-race-banner[hidden],
+.golden-badge[hidden] {
   display: none;
 }
 

@@ -156,8 +156,30 @@ for (const city of TURKEY_CITIES) {
 // Sort multi-word terms longest first
 MULTI_WORD_TERMS.sort((a, b) => b.term.length - a.term.length);
 
-const JOIN_COMMAND_REGEX =
-  /^[!/]?(?:katil|katıl|sehir|şehir|il|join|city)\s*[:\-]?\s*(.+)$/i;
+// Join command keywords, matched against normalizeTurkishText() output so that
+// "!KATİL", "!Katıl", "/şehir" and "!katil:34" all resolve identically. The keyword
+// must be followed by a separator, so chat words like "sehirde", "ilk" or
+// "katilmak" are never treated as commands.
+const JOIN_COMMAND_REGEX = /^(?:katil|sehir|il|join|city) (.+)$/;
+
+/**
+ * Resolves an explicit command argument or REST `cityCode` value
+ * ("34", "6", "İstanbul", "urfa") to a province, or null.
+ */
+export function resolveCity(value) {
+  if (value === null || value === undefined) return null;
+  const plateCode = normalizePlateCode(value);
+  if (plateCode) return CITIES_BY_CODE.get(plateCode) || null;
+  const normalized = normalizeTurkishText(String(value));
+  return NORMALIZED_TERM_TO_CITY.get(normalized) || null;
+}
+
+/**
+ * Same as resolveCity(), returning the 2-digit plate code ("01".."81") or null.
+ */
+export function resolveCityCode(value) {
+  return resolveCity(value)?.code ?? null;
+}
 
 /**
  * Extracts a Turkish province from a viewer comment.
@@ -171,25 +193,21 @@ export function matchCityFromComment(rawText) {
   const trimmed = rawText.trim();
   if (!trimmed) return null;
 
-  // 1. Check explicit command prefix (!katil / !sehir / !join / !city)
-  const cmdMatch = trimmed.match(JOIN_COMMAND_REGEX);
+  // 1. Explicit command (!katil / !katıl / !sehir / !şehir / !il / !join / !city)
+  const cmdMatch = normalizeTurkishText(trimmed.replace(/^[!/]+/, '')).match(JOIN_COMMAND_REGEX);
   if (cmdMatch) {
-    const arg = cmdMatch[1].trim();
-    const plateCode = normalizePlateCode(arg);
-    if (plateCode && CITIES_BY_CODE.has(plateCode)) {
-      return CITIES_BY_CODE.get(plateCode);
-    }
-    const normalizedArg = normalizeTurkishText(arg);
-    if (NORMALIZED_TERM_TO_CITY.has(normalizedArg)) {
-      return NORMALIZED_TERM_TO_CITY.get(normalizedArg);
-    }
-    // Check first token or any token in command argument
+    const normalizedArg = cmdMatch[1];
+    const direct = resolveCity(normalizedArg);
+    if (direct) return direct;
+
     const cmdTokens = normalizedArg.split(' ').filter(Boolean);
+    // A plate code is only accepted as the first argument ("!katil 34 hadi"),
+    // never as a random number later in the sentence.
+    const firstTokenPlate = normalizePlateCode(cmdTokens[0]);
+    if (firstTokenPlate) {
+      return CITIES_BY_CODE.get(firstTokenPlate);
+    }
     for (const token of cmdTokens) {
-      const tokenPlate = normalizePlateCode(token);
-      if (tokenPlate && CITIES_BY_CODE.has(tokenPlate)) {
-        return CITIES_BY_CODE.get(tokenPlate);
-      }
       if (NORMALIZED_TERM_TO_CITY.has(token)) {
         return NORMALIZED_TERM_TO_CITY.get(token);
       }

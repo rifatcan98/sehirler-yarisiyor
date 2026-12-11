@@ -1,6 +1,6 @@
 {
   "name": "sehirler-yarisiyor",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "TikTok Live interaktif Türkiye haritası oyunu — izleyiciler yorumla şehir seçer, hediye ile ev inşa eder.",
   "type": "module",
   "main": "server/index.js",

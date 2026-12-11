@@ -10,7 +10,7 @@ import { DemoSimulator, SIMULATOR_SPEEDS } from './simulator.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.1.2';
 
 /**
  * Creates and wires the Express HTTP server, WebSocket server,
@@ -219,6 +219,7 @@ export function createAppServer(options = {}) {
 
     return res.json({
       ok: true,
+      queued: Boolean(result.queued),
       event: result.buildEvent,
       takeover: result.takeoverEvent
     });
@@ -248,7 +249,7 @@ export function createAppServer(options = {}) {
   });
 
   app.post('/api/game/reset', (_req, res) => {
-    simulator.joinedUsers.clear();
+    // Viewers (and Demo Bot viewers) keep their city across rounds.
     const state = engine.resetRound();
     res.json({
       ok: true,

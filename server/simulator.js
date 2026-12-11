@@ -84,6 +84,10 @@ const WEIGHTED_GIFTS = [
   { giftId: 'lion', weight: 0.4, maxRepeat: 1 }
 ];
 
+// Upper bound for distinct bot viewers, so long chaos-speed demo sessions do
+// not grow the player list without limit.
+export const MAX_SIM_VIEWERS = 150;
+
 const TOTAL_GIFT_WEIGHT = WEIGHTED_GIFTS.reduce((sum, g) => sum + g.weight, 0);
 
 function pickRandom(list) {
@@ -183,7 +187,8 @@ export class DemoSimulator extends EventEmitter {
   tick() {
     // 30% join/switch comments, 70% gifts
     const shouldComment =
-      this.joinedUsers.size < 6 || Math.random() < 0.3;
+      this.joinedUsers.size < 6 ||
+      (this.joinedUsers.size < MAX_SIM_VIEWERS && Math.random() < 0.3);
 
     if (shouldComment) {
       this._spawnComment();

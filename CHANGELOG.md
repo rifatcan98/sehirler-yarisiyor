@@ -5,6 +5,21 @@ All notable changes to **Şehirler Yarışıyor** will be documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2] - 2026-12-11
+
+### Fixed
+- **Sabotage & Shield UI Crash (`public/js/map-renderer.js`, `public/js/ws-client.js`):** Every `city:sabotage` / `city:shield` event threw `this.activeBursts.add is not a function`, so the leaderboard, live feed, ticker and sound were never updated after a Fırtına, Meteor or Kalkan. Tactical bursts now share the capped `+Ev` burst pool, and `ws-client.js` logs handler exceptions instead of hiding them as "malformed frames".
+- **Chat Command False Positives (`server/cities-data.js`):** Command keywords now require a separator, so ordinary chat such as `sehirde 5 kisiyiz` (→ Amasya), `ilk 34 yorum` (→ İstanbul) or `katilmak istiyorum 61` no longer joins a city. Commands are matched case-insensitively with Turkish rules (`!KATİL 34`), and plate numbers are only accepted as the first command argument.
+- **Self-Sabotage (`server/game-engine.js`):** A Fırtına/Meteor sent while the sender's city was the only city with houses destroyed the sender's own houses. It now fizzles (`fizzled: true`, shown as `HEDEF YOK`). An explicit sabotage `cityCode` is treated as the target only — it no longer registers a brand-new viewer as a member of the city they attacked.
+- **Lost Gifts Between Rounds (`server/game-engine.js`):** Gifts received while the `Tur Şampiyonu` overlay was shown were applied to the finished round and wiped seconds later. They are now queued and replayed at the start of the next round; viewers also keep their chosen city across rounds instead of being randomly re-assigned. Changing the timer during the overlay starts the next round immediately.
+- **`2x ALTIN` Badge Always Visible (`public/css/components.css`):** The `hidden` attribute was overridden by `display: inline-flex`.
+- **Turkish Grammar (`public/js/hud-controller.js`):** City-name suffixes follow vowel harmony (`İzmir'e`, `Ankara'ya`, `Rize'ye`) instead of a hard-coded `'a`; sabotage ticker uses the actual gift emoji.
+- **Manual Gift City Field (`server/game-engine.js`, `public/index.html`):** Accepts city names and aliases (`İzmir`, `urfa`) as well as plate codes, as its label already promised. Parmak Kalp emoji unified to `🫰`.
+- **Demo Bot (`server/simulator.js`):** Caps distinct bot viewers at `150` so long chaos sessions don't grow the player list without bound.
+
+### Docs
+- `AGENTS.md`: documented `/api/game/timer`, `city:sabotage`, `city:shield`, `timer:tick`, `round:ended`, round-transition rules and `sound-fx.js`. `ROADMAP.md`: marked the shipped v1.1 Competition Pack as completed and renumbered upcoming phases. `README.md`: listed the competition features.
+
 ## [1.1.1] - 2026-12-11
 
 ### Fixed

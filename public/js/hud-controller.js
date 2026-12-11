@@ -21,6 +21,22 @@ function formatNum(value) {
   return Number(value || 0).toLocaleString("tr-TR");
 }
 
+/**
+ * Appends the Turkish dative suffix to a proper noun following vowel harmony:
+ * İstanbul'a, İzmir'e, Ankara'ya, Rize'ye, Iğdır'a, Gümüşhane'ye.
+ */
+export function withDative(name) {
+  const word = String(name ?? "").trim();
+  if (!word) return word;
+  const lower = word.toLocaleLowerCase("tr-TR");
+  const vowels = lower.match(/[aıoueiöüâîû]/g);
+  if (!vowels) return `${word}'a`;
+  const lastVowel = vowels[vowels.length - 1];
+  const front = "eiöüî".includes(lastVowel);
+  const endsWithVowel = /[aıoueiöüâîû]$/.test(lower);
+  return `${word}'${endsWithVowel ? "y" : ""}${front ? "e" : "a"}`;
+}
+
 function formatClock(ts) {
   const d = ts ? new Date(ts) : new Date();
   if (Number.isNaN(d.getTime())) return "";
@@ -417,11 +433,14 @@ export class HudController {
       const cityName = evt.cityName || evt.city?.name || "";
       const giftLabel = evt.gift?.label || evt.giftLabel || "Sabotaj";
       const blocked = Boolean(evt.blocked);
+      const fizzled = Boolean(evt.fizzled);
       const damage = Number(evt.damage || 0);
+      const note = fizzled ? " (Rakip şehir yok)" : blocked ? " (Kalkan engelledi!)" : "";
+      const badge = fizzled ? "HEDEF YOK" : blocked ? "🛡️ ENGEL" : `-${formatNum(damage)} Ev`;
       li.innerHTML = `
         <span class="activity-user">@${escapeHtml(user)}</span>
-        <span class="activity-text">${escapeHtml(cityName)} · ${escapeHtml(giftLabel)}${blocked ? " (Kalkan engelledi!)" : ""}</span>
-        <span class="activity-badge tabular-num">${blocked ? "🛡️ ENGEL" : `-${formatNum(damage)} Ev`}</span>
+        <span class="activity-text">${escapeHtml(fizzled ? giftLabel : `${cityName} · ${giftLabel}`)}${note}</span>
+        <span class="activity-badge tabular-num">${escapeHtml(badge)}</span>
         <span class="activity-time tabular-num">${escapeHtml(timeStr)}</span>
       `;
       return li;
@@ -470,9 +489,11 @@ export class HudController {
     } else if (type === "city:sabotage" || type === "sabotage") {
       const user = evt.nickname || evt.username || "İzleyici";
       const cityName = evt.cityName || evt.city?.name || "";
-      el.textContent = evt.blocked
+      el.textContent = evt.fizzled
+        ? `${evt.gift?.emoji || evt.giftEmoji || "⛈️"} @${user} saldırdı ama henüz rakip şehir yok!`
+        : evt.blocked
         ? `🛡️ ${cityName} kalkanı @${user} saldırısını engelledi!`
-        : `⛈️ @${user} → ${cityName}'a -${formatNum(evt.damage || 0)} Ev sabotaj yaptı!`;
+        : `${evt.gift?.emoji || evt.giftEmoji || "⛈️"} @${user} → ${withDative(cityName)} -${formatNum(evt.damage || 0)} Ev sabotaj yaptı!`;
     } else if (type === "city:shield" || type === "shield") {
       const user = evt.nickname || evt.username || "İzleyici";
       const cityName = evt.cityName || evt.city?.name || "";
@@ -485,7 +506,7 @@ export class HudController {
       const user = evt.nickname || evt.username || "İzleyici";
       const cityName = evt.cityName || evt.city?.name || "";
       const housesAdded = Number(evt.housesAdded ?? evt.delta ?? 1);
-      el.textContent = `@${user} → ${cityName}'a +${formatNum(housesAdded)} Ev kurdu!`;
+      el.textContent = `@${user} → ${withDative(cityName)} +${formatNum(housesAdded)} Ev kurdu!`;
     }
   }
 
@@ -526,7 +547,7 @@ export class HudController {
     textEl.textContent =
       gap === 0
         ? `BERABERE! ${closeRace.leader.name} ve ${closeRace.challenger.name} kafa kafaya (${formatNum(closeRace.leader.houses)} Ev)!`
-        : `KRİTİK FARK! ${closeRace.challenger.name}, ${closeRace.leader.name}'a sadece ${formatNum(gap)} Ev uzaklıkta!`;
+        : `KRİTİK FARK! ${closeRace.challenger.name}, ${withDative(closeRace.leader.name)} sadece ${formatNum(gap)} Ev uzaklıkta!`;
     banner.hidden = false;
     banner.classList.add("is-visible");
   }
