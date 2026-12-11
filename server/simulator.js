@@ -71,13 +71,16 @@ const FEATURED_CITY_COMMENTS = [
 ];
 
 const WEIGHTED_GIFTS = [
-  { giftId: 'rose', weight: 42, maxRepeat: 5 },
-  { giftId: 'tiktok', weight: 20, maxRepeat: 4 },
-  { giftId: 'ice_cream', weight: 14, maxRepeat: 3 },
+  { giftId: 'rose', weight: 38, maxRepeat: 5 },
+  { giftId: 'tiktok', weight: 18, maxRepeat: 4 },
+  { giftId: 'ice_cream', weight: 13, maxRepeat: 3 },
   { giftId: 'finger_heart', weight: 14, maxRepeat: 3 },
-  { giftId: 'perfume', weight: 5, maxRepeat: 2 },
-  { giftId: 'doughnut', weight: 3.2, maxRepeat: 2 },
+  { giftId: 'perfume', weight: 4.5, maxRepeat: 2 },
+  { giftId: 'doughnut', weight: 3, maxRepeat: 2 },
+  { giftId: 'storm', weight: 3.5, maxRepeat: 1 },
+  { giftId: 'shield', weight: 2.5, maxRepeat: 1 },
   { giftId: 'galaxy', weight: 1.4, maxRepeat: 1 },
+  { giftId: 'meteor', weight: 0.7, maxRepeat: 1 },
   { giftId: 'lion', weight: 0.4, maxRepeat: 1 }
 ];
 

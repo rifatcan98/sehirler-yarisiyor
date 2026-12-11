@@ -5,6 +5,17 @@ All notable changes to **Şehirler Yarışıyor** will be documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-11
+
+### Added
+- **Competition & Tension Pack (`server/`, `public/`):**
+  - **Round Timer & 2x Golden Minute (`Altın Dakika`):** Configurable countdown rounds (`3 dk`, `5 dk`, `10 dk`, `Sınırsız`) with automatic `2x` gift multiplier during the final 60 seconds, `POST /api/game/timer` REST endpoint, `timer:tick` / `round:ended` WebSocket events, Round Champion victory overlay (`Tur Şampiyonu` + `MVP`), and cross-round championship win streaks (`🏆` / `🔥`).
+  - **Tactical Sabotage & City Shield Gifts:** Added `storm` (`⛈️ Fırtına`, `-5 Ev` against `#1`), `meteor` (`☄️ Meteor`, `-25 Ev` against `#1`), and `shield` (`🛡️ Kalkan`, `30 sn` sabotage immunity) with `city:sabotage` / `city:shield` WebSocket events, map strike/shield flashes, floating tactical bursts, and Web Audio sound effects.
+  - **City Mayors (`Belediye Başkanı`):** Each province tracks its top individual builder (`👑 @username`) directly in the Top Cities leaderboard.
+  - **Team Combo Fire (`🔥 1.5x`):** When 3+ distinct viewers build in the same city within 20 seconds, the city ignites for 25 seconds with a `1.5x` house multiplier (stacks with Golden Minute).
+  - **Close-Race Tension Banner (`KRİTİK FARK!`):** Automatically displays a pulsing tension bar whenever `#2` closes within `10` houses of `#1`.
+  - Updated Demo Bot (`server/simulator.js`), Gift Legend, Streamer Panel quick actions, and unit test suite (`tests/game-engine.test.js`).
+
 ## [1.0.0] - 2026-12-11
 
 ### Added

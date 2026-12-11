@@ -418,6 +418,95 @@ export class TurkeyMapRenderer {
     }
   }
 
+  /**
+   * Visual feedback when a sabotage gift strikes (or is deflected by a shield).
+   */
+  handleCitySabotage(event) {
+    if (!event) return;
+    const cityObj = event.city || event;
+    const code = normalizeCode(cityObj.code ?? event.cityCode ?? cityObj.plate);
+    const prov = PROVINCE_BY_CODE.get(code);
+    if (!prov) return;
+
+    const prev = this.cityStateByCode.get(code);
+    if (prev && typeof cityObj.houses === "number") {
+      prev.houses = cityObj.houses;
+      prev.tier = getTierFromHouses(cityObj.houses, cityObj.level);
+      prev.tierName = cityObj.levelLabel || TIER_META[prev.tier]?.name || prev.tierName;
+    }
+
+    if (Array.isArray(event.topCities)) {
+      this.rankByCode.clear();
+      this.top5Codes.clear();
+      this.top10Codes.clear();
+      event.topCities.forEach((c, idx) => {
+        const cCode = normalizeCode(c.code ?? c.plate ?? c.plateNumber);
+        if (!cCode || Number(c.houses ?? 0) <= 0) return;
+        const r = idx + 1;
+        this.rankByCode.set(cCode, r);
+        if (r <= 5) this.top5Codes.add(cCode);
+        if (r <= 10) this.top10Codes.add(cCode);
+      });
+    }
+
+    this._markRecent(code);
+    this._renderAllProvinces();
+
+    const path = this.pathByCode.get(code);
+    if (path) {
+      const cls = event.blocked ? "is-shield-flash" : "is-sabotage-flash";
+      path.classList.remove("is-sabotage-flash", "is-shield-flash");
+      void path.getBoundingClientRect();
+      path.classList.add(cls);
+      setTimeout(() => path.classList.remove(cls), 950);
+    }
+
+    this._spawnTacticalBurst(
+      prov,
+      event.blocked ? "🛡️ ENGEL!" : `⛈️ -${Number(event.damage || 0)} Ev`,
+      event.blocked ? "shield" : "sabotage"
+    );
+
+    if (this.hoveredCode === code) {
+      this._updateTooltipContent(code);
+    }
+  }
+
+  /**
+   * Visual feedback when a city activates a protective shield.
+   */
+  handleCityShield(event) {
+    if (!event) return;
+    const cityObj = event.city || event;
+    const code = normalizeCode(cityObj.code ?? event.cityCode ?? cityObj.plate);
+    const prov = PROVINCE_BY_CODE.get(code);
+    if (!prov) return;
+
+    const path = this.pathByCode.get(code);
+    if (path) {
+      path.classList.add("is-shield-flash");
+      setTimeout(() => path.classList.remove("is-shield-flash"), 1400);
+    }
+
+    this._spawnTacticalBurst(prov, `🛡️ Kalkan ${Number(event.shieldSeconds || 30)}sn`, "shield");
+  }
+
+  _spawnTacticalBurst(prov, label, kind) {
+    if (!this.burstLayerEl || !this.svgEl) return;
+    if (this.activeBursts.size >= 24) return;
+    const node = document.createElement("div");
+    node.className = `floating-burst floating-burst--${kind}`;
+    node.textContent = label;
+    node.style.left = `${(prov.cx / 1007.478) * 100}%`;
+    node.style.top = `${(prov.cy / 527.323) * 100}%`;
+    this.burstLayerEl.appendChild(node);
+    this.activeBursts.add(node);
+    setTimeout(() => {
+      node.remove();
+      this.activeBursts.delete(node);
+    }, 1350);
+  }
+
   _markRecent(code) {
     this.recentCodes.add(code);
     if (this.recentTimers.has(code)) {

@@ -38,6 +38,11 @@
       </div>
 
       <div class="header-stats" aria-label="Canlı oyun istatistikleri">
+        <div id="stat-timer-chip" class="stat-chip stat-chip--timer">
+          <span class="stat-label">Süre</span>
+          <span id="stat-timer" class="stat-value tabular-num">05:00</span>
+          <span id="golden-badge" class="golden-badge" hidden>2x ALTIN</span>
+        </div>
         <div class="stat-chip">
           <span class="stat-label">Tur</span>
           <span id="stat-round" class="stat-value tabular-num">#1</span>
@@ -112,6 +117,26 @@
         <span class="takeover-kicker">LİDERLİK DEĞİŞTİ!</span>
         <strong id="takeover-city-name">İstanbul</strong>
         <span id="takeover-detail">zirveye yerleşti!</span>
+      </div>
+    </div>
+
+    <!-- CLOSE-RACE TENSION BANNER (Shown when #2 is within 10 houses of #1) -->
+    <div id="close-race-banner" class="close-race-banner" role="status" aria-live="polite" hidden>
+      <span class="close-race-dot" aria-hidden="true"></span>
+      <span id="close-race-text">KRİTİK FARK!</span>
+    </div>
+
+    <!-- ROUND CHAMPION VICTORY OVERLAY (Shown on round:ended) -->
+    <div id="champion-overlay" class="champion-overlay" role="dialog" aria-modal="false" aria-labelledby="champion-city" hidden>
+      <div class="champion-card">
+        <span class="champion-kicker">TUR ŞAMPİYONU</span>
+        <h2 id="champion-city" class="champion-city">İstanbul</h2>
+        <p id="champion-houses" class="champion-houses tabular-num">0 Ev</p>
+        <div class="champion-meta">
+          <span id="champion-mvp" class="champion-pill">MVP: —</span>
+          <span id="champion-streak" class="champion-pill">🔥 1 Galibiyet</span>
+        </div>
+        <p id="champion-next-countdown" class="champion-countdown tabular-num">Yeni tur başlıyor...</p>
       </div>
     </div>
 
@@ -270,6 +295,24 @@
                 <span class="gift-name">Aslan</span>
                 <span class="gift-tier-tag tier-badge tier-badge--t5">Anıt</span>
                 <span class="gift-reward tabular-num">+250 Ev</span>
+              </li>
+              <li class="gift-item gift-item--sabotage" data-gift-id="storm">
+                <span class="gift-icon" aria-hidden="true">⛈️</span>
+                <span class="gift-name">Fırtına</span>
+                <span class="gift-tier-tag tier-badge tier-badge--sabotage">Sabotaj</span>
+                <span class="gift-reward tabular-num">-5 Ev (#1)</span>
+              </li>
+              <li class="gift-item gift-item--shield" data-gift-id="shield">
+                <span class="gift-icon" aria-hidden="true">🛡️</span>
+                <span class="gift-name">Kalkan</span>
+                <span class="gift-tier-tag tier-badge tier-badge--shield">Koruma</span>
+                <span class="gift-reward tabular-num">30 sn</span>
+              </li>
+              <li class="gift-item gift-item--sabotage" data-gift-id="meteor">
+                <span class="gift-icon" aria-hidden="true">☄️</span>
+                <span class="gift-name">Meteor</span>
+                <span class="gift-tier-tag tier-badge tier-badge--sabotage">Yıkım</span>
+                <span class="gift-reward tabular-num">-25 Ev (#1)</span>
               </li>
             </ul>
           </div>
@@ -456,6 +499,9 @@
                 <option value="doughnut">🍩 Donut (+10 Ev)</option>
                 <option value="galaxy">🌌 Galaksi (+60 Ev)</option>
                 <option value="lion">🦁 Aslan (+250 Ev)</option>
+                <option value="storm">⛈️ Fırtına (-5 Ev Sabotaj)</option>
+                <option value="shield">🛡️ Kalkan (30sn Koruma)</option>
+                <option value="meteor">☄️ Meteor (-25 Ev Yıkım)</option>
               </select>
               <input
                 id="input-sim-gift-count"
@@ -477,6 +523,26 @@
             <button type="button" class="btn btn-ghost btn-sm quick-gift-btn" data-quick-gift="doughnut">🍩 Donut</button>
             <button type="button" class="btn btn-ghost btn-sm quick-gift-btn" data-quick-gift="galaxy">🌌 Galaksi</button>
             <button type="button" class="btn btn-ghost btn-sm quick-gift-btn" data-quick-gift="lion">🦁 Aslan</button>
+            <button type="button" class="btn btn-ghost btn-sm quick-gift-btn" data-quick-gift="storm">⛈️ Fırtına</button>
+            <button type="button" class="btn btn-ghost btn-sm quick-gift-btn" data-quick-gift="shield">🛡️ Kalkan</button>
+            <button type="button" class="btn btn-ghost btn-sm quick-gift-btn" data-quick-gift="meteor">☄️ Meteor</button>
+          </div>
+        </section>
+
+        <!-- 4.5. Round Timer & Golden Minute Controls -->
+        <section class="drawer-section" aria-labelledby="section-timer-title">
+          <h3 id="section-timer-title" class="drawer-section-title">Tur Zamanlayıcısı (Son 60sn = 2x)</h3>
+          <div class="form-group">
+            <div id="control-timer-duration" class="segmented-control" role="group" aria-label="Tur süresi seçimi">
+              <button type="button" class="btn btn-ghost btn-sm" data-set-duration="180">3 dk</button>
+              <button type="button" class="btn btn-ghost btn-sm is-active" data-set-duration="300">5 dk</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-set-duration="600">10 dk</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-set-duration="0">Sınırsız</button>
+            </div>
+            <div class="form-row">
+              <button id="btn-timer-toggle" type="button" class="btn btn-primary btn-sm">Süreyi Başlat</button>
+              <button id="btn-timer-finish" type="button" class="btn btn-ghost btn-sm">Turu Bitir</button>
+            </div>
           </div>
         </section>
 

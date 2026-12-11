@@ -336,3 +336,32 @@
     transition: none !important;
   }
 }
+
+/* ==========================================================================
+   v1.1 TACTICAL MAP FX: Sabotage Strike & City Shield Flash
+   ========================================================================== */
+
+.province-path.is-sabotage-flash {
+  fill: #dc2626 !important;
+  stroke: #fca5a5 !important;
+  stroke-width: 2.2 !important;
+  transition: fill 120ms ease-out;
+}
+
+.province-path.is-shield-flash {
+  stroke: #38bdf8 !important;
+  stroke-width: 2.4 !important;
+  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.75));
+}
+
+.floating-burst--sabotage {
+  background: rgba(185, 28, 28, 0.95);
+  border: 1px solid #fca5a5;
+  color: #fef2f2;
+}
+
+.floating-burst--shield {
+  background: rgba(3, 105, 161, 0.95);
+  border: 1px solid #7dd3fc;
+  color: #e0f2fe;
+}
