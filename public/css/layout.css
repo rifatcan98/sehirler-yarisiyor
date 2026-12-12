@@ -263,18 +263,18 @@ body[data-layout="9x16"][data-stage="scaled"] {
 
 body[data-layout="9x16"][data-stage="scaled"] .app-shell,
 .app-shell[data-layout="9x16"][data-stage="scaled"] {
-  --stage-h: 853.333px;
   position: absolute;
   top: 50%;
   left: 50%;
   width: 480px;
   max-width: none;
-  height: var(--stage-h);
+  /* --stage-h is set inline only in phone mode (taller phone screens). */
+  height: var(--stage-h, 853.333px);
   min-height: 0;
   max-height: none;
   margin: 0;
-  padding-top: calc(var(--stage-h) * 0.125 + 6px);
-  padding-bottom: calc(var(--stage-h) * 0.33 + 6px);
+  padding-top: calc(var(--stage-h, 853.333px) * 0.125 + 6px);
+  padding-bottom: calc(var(--stage-h, 853.333px) * 0.33 + 6px);
   transform: translate(-50%, -50%) scale(var(--stage-scale, 1));
   transform-origin: center center;
 }

@@ -1,7 +1,7 @@
 /**
  * Şehirler Yarışıyor — Main Application Entry Point
  *
- * Parses URL query params (?layout=9x16|16x9&obs=1&bg=transparent|chroma&demo=1&safezone=1&sound=1&admin=TOKEN),
+ * Parses URL query params (?layout=9x16|16x9&obs=1&bg=transparent|chroma&demo=1&safezone=1&sound=1&phone=1&admin=TOKEN),
  * initializes the 81-province Turkey SVG Map Renderer, Broadcast HUD Controller,
  * WebSocket Client, SoundFX synthesizer, and Streamer Control Panel.
  */
@@ -13,12 +13,15 @@ import { StreamerPanel } from "./streamer-panel.js";
 import { SoundFX } from "./sound-fx.js";
 import { initStageScaler } from "./stage-scaler.js";
 import { captureAdminToken } from "./admin-token.js";
+import { initPhoneMode } from "./phone-mode.js";
 
 function parseInitialConfig() {
   captureAdminToken();
   const params = new URLSearchParams(window.location.search);
 
-  const obs = params.get("obs") === "1" || params.get("obs") === "true";
+  // Phone broadcast mode (TikTok screen-share LIVE): vertical, no controls.
+  const phone = params.get("phone") === "1" || params.get("phone") === "true";
+  const obs = phone || params.get("obs") === "1" || params.get("obs") === "true";
   const demo = params.get("demo") === "1" || params.get("demo") === "true";
   const safezone = params.get("safezone") === "1" || params.get("safezone") === "true";
 
@@ -32,8 +35,9 @@ function parseInitialConfig() {
   }
 
   const rawLayout = params.get("layout");
-  const layout =
-    rawLayout === "9x16" || rawLayout === "16x9"
+  const layout = phone
+    ? "9x16"
+    : rawLayout === "9x16" || rawLayout === "16x9"
       ? rawLayout
       : !obs && (savedLayout === "9x16" || savedLayout === "16x9")
         ? savedLayout
@@ -49,11 +53,16 @@ function parseInitialConfig() {
   const soundEnabled =
     rawSound === "1" ? true : rawSound === "0" || obs ? false : savedSound;
 
-  return { layout, bg, obs, demo, safezone, soundEnabled };
+  return { layout, bg, obs, demo, safezone, soundEnabled, phone };
 }
 
 function bootstrap() {
   const config = parseInitialConfig();
+  if (config.phone) {
+    for (const el of [document.documentElement, document.body, document.getElementById("app")]) {
+      el?.setAttribute("data-phone", "1");
+    }
+  }
 
   const soundFx = new SoundFX({ enabled: config.soundEnabled });
   const hud = new HudController();
@@ -181,6 +190,10 @@ function bootstrap() {
   // Scales the 9:16 stage up to fill OBS (1080×1920) and large previews.
   // Runs after StreamerPanel has applied the initial data-layout.
   initStageScaler(document.getElementById("app"));
+
+  if (config.phone) {
+    initPhoneMode({ soundFx, onSoundChange: () => streamerPanel?.syncSoundIcon() });
+  }
 
   wsClient.start();
 

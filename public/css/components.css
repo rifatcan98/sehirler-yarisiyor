@@ -1390,7 +1390,7 @@ body[data-layout="9x16"] .stat-value,
    853.33 px stage instead of the window. */
 [data-layout="9x16"][data-stage="scaled"] .close-race-banner,
 [data-layout="9x16"][data-stage="scaled"] .takeover-banner {
-  top: calc(853.333px * 0.125 + 54px);
+  top: calc(var(--stage-h, 853.333px) * 0.125 + 54px);
 }
 
 /* Ensure right-sidebar Activity Feed and Gift Legend never crush each other */
@@ -1420,4 +1420,133 @@ body[data-layout="9x16"] .stat-value,
   display: flex;
   justify-content: center;
   text-decoration: none;
+}
+
+/* ==================================================================
+   Phone Broadcast Mode (?phone=1, public/js/phone-mode.js)
+   The phone screen is the broadcast (TikTok screen-share LIVE).
+   ================================================================== */
+html[data-phone="1"],
+body[data-phone="1"] {
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* No tooltips or city selection from stray touches during the broadcast. */
+body[data-phone-live="1"] .app-shell {
+  pointer-events: none;
+}
+
+.phone-start {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: rgba(6, 12, 20, 0.94);
+  overflow-y: auto;
+}
+
+.phone-start[hidden] {
+  display: none;
+}
+
+.phone-start__card {
+  width: 100%;
+  max-width: 420px;
+  padding: 20px 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-panel-elevated);
+  box-shadow: var(--shadow-hud);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.phone-start__title {
+  margin: 0 0 12px;
+  font-family: var(--font-display);
+  font-size: 20px;
+}
+
+.phone-start__steps {
+  margin: 0 0 12px;
+  padding-left: 22px;
+  list-style: decimal;
+}
+
+.phone-start__steps li + li {
+  margin-top: 6px;
+}
+
+.phone-start__notes {
+  margin: 0 0 14px;
+  padding: 10px 12px 10px 28px;
+  border-radius: var(--radius-md);
+  background: var(--surface-row);
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  list-style: disc;
+}
+
+.phone-start__notes li + li {
+  margin-top: 4px;
+}
+
+.phone-start__sound {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.phone-start__sound input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent-action);
+}
+
+.phone-start__button {
+  width: 100%;
+  min-height: 48px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.phone-start__hint {
+  margin: 12px 0 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+/* Streamer panel: phone broadcast link QR code */
+.phone-qr {
+  align-self: center;
+  width: 176px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  line-height: 0;
+}
+
+.phone-qr[hidden],
+.segmented-control[hidden] {
+  display: none;
+}
+
+.phone-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
 }

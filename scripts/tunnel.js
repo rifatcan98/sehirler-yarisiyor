@@ -121,7 +121,8 @@ export function buildBroadcastUrls(baseUrl) {
     studioDark: `${base}/?layout=9x16&obs=1`,
     studioTransparent: `${base}/?layout=9x16&obs=1&bg=transparent`,
     studioChroma: `${base}/?layout=9x16&obs=1&bg=chroma`,
-    landscape: `${base}/?layout=16x9&obs=1`
+    landscape: `${base}/?layout=16x9&obs=1`,
+    phone: `${base}/?phone=1`
   };
 }
 
@@ -345,6 +346,8 @@ function printLinks(publicUrl, config) {
   log(`   • Şeffaf arka plan : ${urls.studioTransparent}`);
   log(`   • Yeşil perde      : ${urls.studioChroma}`);
   log(`   • Yatay 16:9       : ${urls.landscape}`);
+  log('');
+  log(`📱 Telefondan yayın (ekran paylaşımı): ${urls.phone}`);
   log('');
   log(`🎛️  Yayıncı paneli (yalnızca bu bilgisayar): http://localhost:${config.port}`);
   log(`🧪 Admin / Test paneli:                     http://localhost:${config.port}/admin`);

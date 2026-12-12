@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Şehirler Yarışıyor — İzleyicilerin TikTok Live yorumları ve hediyeleriyle Türkiye'nin 81 ilinde ev ve anıt inşa ettiği canlı harita oyunu.">
   <meta name="theme-color" content="#0b1622">
+  <!-- Phone broadcast mode: "Ana Ekrana Ekle" opens the game without browser bars. -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Şehirler">
   <title>Şehirler Yarışıyor — TikTok Live Türkiye Harita Oyunu</title>
 
   <!-- Typography: Plus Jakarta Sans + Inter (full Turkish latin-ext coverage) -->
@@ -612,6 +620,21 @@
               <button id="btn-copy-public-url" type="button" class="btn btn-ghost btn-sm">Kopyala</button>
             </div>
             <p class="form-hint">TikTok LIVE Studio localhost kabul etmez; bu https linkini kullanın. Link, tünel her açıldığında değişir.</p>
+          </div>
+
+          <div id="phone-mode-group" class="form-group">
+            <span class="form-label">Telefondan Yayın (TikTok Ekran Paylaşımı)</span>
+            <div id="phone-link-source" class="segmented-control" role="group" aria-label="Telefon bağlantısı" hidden>
+              <button type="button" class="btn btn-ghost btn-sm is-active" data-phone-source="lan">Aynı Wi-Fi</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-phone-source="public">İnternet (tünel)</button>
+            </div>
+            <div id="phone-qr" class="phone-qr" hidden></div>
+            <div class="obs-url-box form-row">
+              <label for="input-phone-url" class="sr-only">Telefon yayın linki</label>
+              <input id="input-phone-url" type="text" class="form-input" readonly value="">
+              <button id="btn-copy-phone-url" type="button" class="btn btn-ghost btn-sm">Kopyala</button>
+            </div>
+            <p id="phone-link-hint" class="form-hint">Telefon kamerasıyla QR kodu okutun; oyun telefon yayın modunda açılır.</p>
           </div>
 
           <div class="form-group">
