@@ -51,6 +51,8 @@ export function computePhoneStage(viewportWidth, viewportHeight) {
 
 export const LANDSCAPE_STAGE_HEIGHT = 420;
 export const LANDSCAPE_STAGE_WIDTH = (LANDSCAPE_STAGE_HEIGHT * 16) / 9;
+// Stage height from which the landscape layout has room for the how-to card.
+export const TALL_LANDSCAPE_STAGE_HEIGHT = 480;
 
 /**
  * Phone landscape: scale so the 746.67 × 420 design fits, then stretch the
@@ -102,6 +104,12 @@ export function initStageScaler(appEl = document.getElementById("app")) {
       appEl.style.setProperty("--stage-w", `${phoneStage.width.toFixed(2)}px`);
     } else {
       appEl.style.removeProperty("--stage-w");
+    }
+    // Landscape screens taller than 16:9 (iPad 4:3) show the how-to card.
+    const tall = Boolean(scaled && phoneStage?.width && phoneStage.height >= TALL_LANDSCAPE_STAGE_HEIGHT);
+    if ((appEl.getAttribute("data-stage-tall") === "1") !== tall) {
+      if (tall) appEl.setAttribute("data-stage-tall", "1");
+      else appEl.removeAttribute("data-stage-tall");
     }
     if (document.body.getAttribute("data-stage") !== mode) {
       document.body.setAttribute("data-stage", mode);

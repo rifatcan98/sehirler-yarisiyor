@@ -30,7 +30,7 @@ This document equips future AI coding agents and human contributors with the exa
 - Keep SVG animations GPU-composited (`transform`, `opacity`), cap concurrent floating `+Ev` burst particles, and honor `@media (prefers-reduced-motion: reduce)`.
 - Respect TikTok Live `9:16` safe zones (top ~12.5% streamer bar, bottom ~33% chat & gift area).
 - The 9:16 layout is designed on a fixed `480 × 853.33px` stage. When the window fits it at scale ≥ 1, `stage-scaler.js` sets `data-stage="scaled"` and `--stage-scale`, and the stage is scaled with `transform` (fixed overlays then live inside the stage). Inside the scaled stage never use `vw`/`vh`/`dvh`: use stage pixels (e.g. `calc(853.333px * 0.125)` for the top safe zone). Narrower windows keep the fluid layout (`data-stage="fluid"`).
-- **Phone broadcast mode (`?phone=1`, `data-phone="1"`):** for TikTok screen-share LIVE from the phone app. It forces `layout=9x16` + `obs=1`, always scales the stage (also below 1) and stretches its height to the phone's aspect via the inline `--stage-h` (`computePhoneStage()`). Scaled-stage CSS must therefore use `var(--stage-h, 853.333px)`, never a hard-coded `853.333px`. `phone-mode.js` shows a start card at `<body>` level (outside the stage), requests fullscreen / screen wake lock on the user's tap and sets `data-phone-live="1"`, after which the stage ignores pointer events. Phone mode is **landscape by default** (`data-orient="landscape"`; `?phone=1&orient=portrait` for vertical) because TikTok's mobile gaming LIVE streams the screen sideways: the layout stays `9x16` (compact components), but `.app-shell[data-layout="9x16"][data-orient="landscape"]` re-arranges them in a grid (map left; podium + gift strip right; header top; ticker bottom) on a 746.67 × 420 stage stretched to the phone via inline `--stage-w` / `--stage-h` (`computeLandscapeStage()`). While a landscape-mode phone is held upright, a CSS `(orientation: portrait)` prompt (`.phone-rotate`) covers the screen.
+- **Phone broadcast mode (`?phone=1`, `data-phone="1"`):** for TikTok screen-share LIVE from the phone app. It forces `layout=9x16` + `obs=1`, always scales the stage (also below 1) and stretches its height to the phone's aspect via the inline `--stage-h` (`computePhoneStage()`). Scaled-stage CSS must therefore use `var(--stage-h, 853.333px)`, never a hard-coded `853.333px`. `phone-mode.js` shows a start card at `<body>` level (outside the stage), requests fullscreen / screen wake lock on the user's tap and sets `data-phone-live="1"`, after which the stage ignores pointer events. Phone mode is **landscape by default** (`data-orient="landscape"`; `?phone=1&orient=portrait` for vertical) because TikTok's mobile gaming LIVE streams the screen sideways: the layout stays `9x16` (compact components), but `.app-shell[data-layout="9x16"][data-orient="landscape"]` re-arranges them in a grid (map left; podium + gift strip right; header top; ticker bottom) on a 746.67 × 420 stage stretched to the phone via inline `--stage-w` / `--stage-h` (`computeLandscapeStage()`). While a landscape-mode phone is held upright, a CSS `(orientation: portrait)` prompt (`.phone-rotate`) covers the screen. Landscape stages at least `TALL_LANDSCAPE_STAGE_HEIGHT` (480) tall (iPad 4:3) get `data-stage-tall="1"` and show the `.howto-card` ("Nasıl oynanır?") in the right column; banners are centred over the map (`left: calc(50% - 104px)`).
 - OBS background modes (`data-bg`) must also be set on `<html>`, which paints the page canvas; otherwise `bg=transparent` is opaque in OBS.
 
 ---
@@ -82,7 +82,8 @@ sehirler-yarisiyor/
         │   └── turkey-map-paths.js # 81-province SVG paths + centroids (viewBox 0 0 1007.478 527.323)
         ├── ws-client.js          # Auto-reconnecting WS client + offline fallback
         ├── admin-token.js        # captureAdminToken(): ?admin= → localStorage.sy_admin_token (shared by app.js / admin.js)
-        ├── admin.js              # Admin / Test Panel: act as a viewer, scenarios, preview, event log
+        ├── admin.js              # Admin / Test Panel "Kontrol" view: act as a viewer, scenarios, preview, event log, tabs
+        ├── admin-viewers.js      # Admin "İzleyiciler & Yorumlar" view: audience table, viewer detail, live chat
         ├── map-renderer.js       # SVG map rendering, badges, crowns, +Ev bursts
         ├── hud-controller.js     # Leaderboards, feed, ticker, timer, champion overlay, takeover banners
         ├── sound-fx.js           # Web Audio synthesized build / sabotage / shield / takeover cues
@@ -102,6 +103,8 @@ sehirler-yarisiyor/
 | --- | --- | --- | --- |
 | `GET` | `/api/health` | — | `{ ok, mode, tiktokConnected, username, simulationEnabled, simulationSpeed, uptimeMs, persistence, publicUrl, version }` (`persistence`: `{ enabled, lastSavedAt?, error?, restored? }`) |
 | `GET` | `/api/players` | `?limit=1..1000&search=` | `{ ok, total, players: [{ userId, username, nickname, cityCode, cityName, joinedAt }] }` (newest first; `search` matches username, nickname or city name, `tr-TR` case-insensitive) |
+| `GET` | `/api/viewers` | `?filter=all\|joined\|notJoined\|live\|test&sort=recent\|comments\|likes\|gifts\|houses\|name&search=&limit=1..2000` | `{ ok, total, counts: { all, joined, notJoined, live, test }, totals: { comments, likes, gifts, coins }, viewers: [{ username, nickname, userId, avatarUrl, firstSeenAt, lastActiveAt, enteredAt, visits, comments, lastComment, lastCommentAt, likes, follows, shares, gifts, coins, houses, isTest, cityCode, cityName }] }` (audience log, joined a city or not) |
+| `GET` | `/api/comments` | `?limit=` | `{ ok, comments: [{ id, username, nickname, avatarUrl, text, cityCode, cityName, joinResult: "none"\|"joined"\|"switched"\|"same", isTest, timestamp }] }` (newest first, also comments without a city) |
 | `GET` | `/api/network` | — | `{ ok, port, lan: [{ name, address, url, phoneUrl }], publicUrl, publicPhoneUrl }`; **only** for loopback requests without proxy headers (else `403`), so private addresses never leak through the tunnel |
 | `GET` | `/api/state` | — | Full snapshot (`round`, `leaderCode`, `cities`, `topCities`, `topBuilders`, `recentEvents`, `stats`, `giftCatalog`, `cityLevels`, `tiktok`, `simulation`, `publicUrl`) |
 | `POST` | `/api/tiktok/connect` | `{ username }` | `{ ok: true, tiktok }` or `400`/`502` `{ ok: false, error, tiktok? }` |
@@ -109,6 +112,7 @@ sehirler-yarisiyor/
 | `POST` | `/api/simulate/comment` | `{ username, text }` | `{ ok: true, matched, event? }` |
 | `POST` | `/api/simulate/gift` | `{ username, giftId, repeatCount?, cityCode?, giftName?, diamondCount? }` | `{ ok: true, queued, event, takeover }` (`cityCode` accepts a plate or a city name/alias; for sabotage gifts it is the **target**) |
 | `POST` | `/api/simulate/social` | `{ username, type, count? }` | `{ ok: true, accepted, housesAdded, event }` (`type`: `like` \| `follow` \| `share`; `400` for other types) |
+| `POST` | `/api/simulate/enter` | `{ username, nickname?, userId? }` | `{ ok: true, event }` (a viewer entered the LIVE; audience log only) |
 | `POST` | `/api/simulate/bot` | `{ enabled?, speed? }` | `{ ok: true, simulation }` (`speed`: `slow` \| `normal` \| `fast` \| `chaos`) |
 | `POST` | `/api/game/timer` | `{ durationSec?, running?, finishNow? }` | `{ ok: true, timer, result }` |
 | `POST` | `/api/game/reset` | — | `{ ok: true, state }` (viewers keep their chosen city across rounds) |
@@ -145,6 +149,8 @@ Every frame is a JSON envelope `{ "type": string, "data": object }`:
   - `city:shield`: Shield activated (`cityCode`, `shieldSeconds`, `city`, `topCities`, ...).
   - `timer:tick`: `{ round, durationSec, remainingSec, running, isGoldenMinute, multiplier }`.
   - `round:ended`: Round summary (`champion`, `mvp`, `winStreak`, `topCities`, `topBuilders`, `nextRoundInSec`).
+  - `chat:message`: every viewer comment (same shape as `/api/comments` entries), also those that matched no city.
+  - `viewer:enter`: a viewer entered the LIVE (`username`, `nickname`, `avatarUrl`, `visits`, `joinedCity`, `timestamp`).
   - `tiktok:status`: `{ state: "disconnected"|"connecting"|"connected"|"error", username, roomId, message, updatedAt }`.
   - `sim:status`: `{ enabled, speed, intervalMs }`.
   - `pong`: `{ ts }`.
@@ -158,9 +164,13 @@ Every frame is a JSON envelope `{ "type": string, "data": object }`:
 - Sabotage never damages the sender's own city; with no rival on the board the gift fizzles.
 
 ### 4.3.1 Free Interactions (`engine.handleSocial()`)
-- `DEFAULT_SOCIAL_REWARDS`: every `100` likes **per city** (summed across viewers, remainder kept in `city.likeProgress`) → `+1` house; follow `+1` (1×/round), share `+1` (3×/round); likes capped at `2000` per viewer per round. `new GameEngine({ socialRewards: false })` disables them.
+- `DEFAULT_SOCIAL_REWARDS`: a joined viewer's **first like of the round** builds `firstLikeHouses` (`1`) house right away; on top of that every `100` likes **per city** (summed across viewers, remainder kept in `city.likeProgress`) → `+1` house; follow `+1` (1×/round), share `+1` (3×/round); likes capped at `2000` per viewer per round. `new GameEngine({ socialRewards: false })` disables them.
 - Only viewers who already joined a city count — likes never auto-assign a city. Ignored during intermission. No golden-minute/team-fire multipliers, no coins, no builder/mayor credit (those remain gift-only).
-- `TikTokBridge` emits `social` (`{ type, userId, username, nickname, avatarUrl, count }`) from `WebcastEvent.LIKE` (`likeCount` = batch size, never `totalLikeCount`), `FOLLOW` and `SHARE`.
+- `TikTokBridge` emits `social` (`{ type, userId, username, nickname, avatarUrl, count }`) from `WebcastEvent.LIKE` (batch size `count` / `likeCount`, never the room total), `FOLLOW` and `SHARE`, and `member` from `WebcastEvent.MEMBER` (`action` 1 = entered the LIVE).
+
+### 4.3.4 Viewer Identity & Audience Log
+- **One viewer, one entry:** live TikTok messages do not always carry the same id field for one person (a comment and a gift can differ). `_resolvePlayerKey()` therefore treats an unknown id whose username already plays as the same viewer and stores it in `playerAliases`; `importState()` merges saved duplicates by username. Never key viewers by id alone.
+- **Audience log (`engine.viewers`, `recentComments`):** stream-wide, kept across rounds and persisted. `_touchViewer()` records entries (`handleViewerEnter()`), every comment (also those matching no city: `_logComment()`, emits `chat:message`), likes/follows/shares (also from viewers without a city), gifts, coins and houses. `getViewers({ filter, sort, search, limit })` / `getRecentComments()` feed the admin "İzleyiciler & Yorumlar" view (`public/js/admin-viewers.js`). Capped by `maxViewers` (oldest activity evicted) and `maxRecentComments`.
 
 ### 4.3.2 Persistence (`exportState()` / `importState()`)
 - `createAppServer({ persistence: { filePath } })` loads the file on startup and auto-saves via `StateStore` (throttled to one write per 2 s, temp file + rename, flushed on `close()`/SIGINT). Tests leave `persistence` unset so they never touch disk; `npm start` uses `data/state.json` (`PERSIST=0` disables, `STATE_FILE` overrides; `data/` is git-ignored).

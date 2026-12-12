@@ -290,10 +290,11 @@ body[data-layout="9x16"][data-stage="scaled"] .app-shell,
   padding: 8px 10px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 200px;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   grid-template-areas:
     "header header"
     "main podium"
+    "main howto"
     "main gifts"
     "ticker ticker";
   column-gap: 8px;
@@ -355,6 +356,21 @@ body[data-layout="9x16"][data-stage="scaled"] .app-shell,
 .app-shell[data-layout="9x16"][data-orient="landscape"] .ticker-bar-compact {
   grid-area: ticker;
   margin: 0;
+}
+
+/* Taller landscape screens (iPad, 4:3) have room for a how-to card. */
+.howto-card {
+  display: none;
+}
+
+.app-shell[data-layout="9x16"][data-orient="landscape"][data-stage-tall="1"] .howto-card {
+  grid-area: howto;
+  align-self: center;
+  display: block;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-panel);
+  border: 1px solid rgba(245, 185, 53, 0.35);
 }
 
 /* Compact single-row header inside 9:16 safe area */

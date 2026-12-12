@@ -28,7 +28,7 @@ Windows 10/11 ve macOS (Apple Silicon / Intel) üzerinde sıfır derleme (sıfı
   - Tur zamanlayıcısı (`3 dk`, `5 dk`, `10 dk`, `Sınırsız`), son 60 saniyede `2x Altın Dakika` ve tur sonunda **Tur Şampiyonu** ekranı.
   - Aynı şehirde 20 sn içinde 3+ farklı izleyici hediye atarsa `🔥 1.5x` takım ateşi; her şehrin `👑 Belediye Başkanı`.
   - İzleyicilerin seçtiği şehir turlar arasında korunur; şampiyon ekranı sırasında atılan hediyeler kaybolmaz, yeni tura aktarılır.
-- **Ücretsiz Etkileşimler (v1.2):** Hediye göndermeyen izleyiciler de şehrine katkı verir. Şehirdeki toplam her `100 ❤️ Beğeni` **+1 Ev**, `➕ Takip` **+1 Ev** (tur başına 1 kez), `🔁 Paylaşım` **+1 Ev** (tur başına en fazla 3). Kişi başı tur sınırı: `2000` beğeni. Yalnızca bir şehre katılmış izleyiciler sayılır; beğeni hediye sıralamasına (İnşaatçılar, Belediye Başkanı) yazılmaz.
+- **Ücretsiz Etkileşimler (v1.2):** Hediye göndermeyen izleyiciler de şehrine katkı verir. Şehrini yazan izleyicinin **turdaki ilk beğenisi** hemen **+1 Ev** kurar; ayrıca şehirdeki toplam her `100 ❤️ Beğeni` **+1 Ev**, `➕ Takip` **+1 Ev** (tur başına 1 kez), `🔁 Paylaşım` **+1 Ev** (tur başına en fazla 3). Kişi başı tur sınırı: `2000` beğeni. Yalnızca bir şehre katılmış izleyiciler sayılır; beğeni hediye sıralamasına (İnşaatçılar, Belediye Başkanı) yazılmaz.
 - **Otomatik Kayıt (v1.2):** Oyun durumu `data/state.json` dosyasına otomatik kaydedilir. Sunucu kapanırsa (pencere kapandı, bilgisayar yeniden başladı) `npm start` ile aynı turdan devam edilir; süre duraklatılmış olarak döner ve ilk hediyeyle ya da panelden yeniden başlar.
 - **Güvenli Kontrol Paneli (v1.2):** Tur sıfırlama, TikTok bağlantısı, demo bot ve test butonları yalnızca yayın bilgisayarından çalışır. Aynı Wi-Fi'deki başka cihazlar OBS görünümünü izleyebilir ama oyunu değiştiremez; başka sitelerden gelen istekler de reddedilir.
 - **Canlı Liderlik ve Devralma (Takeover):** `#1` sıradaki şehir el değiştirdiğinde canlı yayın ekranında özel **Liderlik Değişti** bildirimi tetiklenir.
@@ -89,10 +89,19 @@ Sunucu açıldığında tarayıcınızda şu adreslere gidebilirsiniz:
 
 ### Admin / Test Paneli (`/admin`)
 
-Oyunu yayına çıkmadan denemek için tarayıcıda `http://localhost:3000/admin` adresini açın (yayıncı panelindeki **Gelişmiş test paneli** bağlantısı da buraya gider). Panel üç sütundan oluşur:
+Oyunu yayına çıkmadan denemek ve yayını takip etmek için tarayıcıda `http://localhost:3000/admin` adresini açın (yayıncı panelindeki **Gelişmiş test paneli** bağlantısı da buraya gider). Üstte iki sekme vardır: **Kontrol** ve **İzleyiciler & Yorumlar**.
+
+**İzleyiciler & Yorumlar** sekmesi (`/admin#izleyiciler`) yayını gören herkesi listeler: yayına girenler, yorum yapanlar, beğenenler ve hediye gönderenler, şehir seçmiş olsun ya da olmasın.
+
+- Üstte özet: yayında görülen, şehir seçen, **şehir seçmeyen** (onlara şehrini yazmasını söyleyebilirsiniz), toplam yorum, beğeni ve hediye jetonu.
+- Tablo: profil resmi, takma ad ve `@kullanıcı`, şehir (ya da "Şehir yok"), yorum / beğeni / hediye / ev sayıları, son etkinlik ve son yorum. Arama, "Şehir seçenler / Şehirsizler / Canlı / Test" filtreleri ve sıralama (en çok yorum, beğeni, hediye, ev).
+- Bir izleyiciye tıklayınca ayrıntılar ve son yorumları açılır; **Bu izleyici olarak test et** ile Kontrol sekmesine geçip o izleyici adına işlem yapabilirsiniz.
+- **Canlı yorumlar:** Şehir yazmayanlar da dahil bütün yorumlar, şehre katılım rozetiyle ("→ İzmir'e katıldı"). Sekme kapalıyken gelen yorum sayısı sekmenin üstünde görünür.
+
+**Kontrol** sekmesi üç sütundan oluşur:
 
 - **Kontroller:** Tur süresi (1/3/5/10 dk, süresiz), başlat/duraklat, **Altın dakikaya atla**, **Turu bitir**, iki tıkla onaylanan **Yeni tur (sıfırla)**; demo bot ve TikTok bağlantısı.
-- **Hazır test senaryoları:** Tek tıkla dört şehirlik başlangıç, kıyasıya yarış, liderlik değişimi, meteorla lideri vurma, kalkan engeli, takım ateşi, altın dakika, kalabalık giriş, beğeni yağmuru ve tur sonu hediye kuyruğu. Senaryolar yalnızca adı `test_` ile başlayan izleyicileri kullanır.
+- **Hazır test senaryoları:** Tek tıkla yeni gelenler (yayına giren, şehir yazan / yazmayan izleyiciler), dört şehirlik başlangıç, kıyasıya yarış, liderlik değişimi, meteorla lideri vurma, kalkan engeli, takım ateşi, altın dakika, kalabalık giriş, beğeni yağmuru ve tur sonu hediye kuyruğu. Senaryolar yalnızca adı `test_` ile başlayan izleyicileri kullanır.
 - **İzleyici olarak test:** Yeni test izleyicisi ekleyin ya da listeden (arama ve "Yalnızca test_" filtresiyle) birini seçin; o izleyici adına yorum yazın, hediye (×1/×5/×10/×50), beğeni, takip ve paylaşım gönderin. Sabotaj hedefi varsayılan olarak **Otomatik**tir (canlı yayındaki gibi en güçlü rakip); belirli bir şehir seçmek yalnızca test içindir. Her işlemden sonra sunucunun ne yaptığı açıklanır: kaç ev eklendi, hangi çarpan uygulandı, meteor kime düştü, kalkana mı çarptı, tur arasında sıraya mı alındı.
 - **Canlı izleme:** Oyunun 9:16 / 16:9 önizlemesi, sıralama (kalkan, takım ateşi, lider) ve filtrelenebilir, duraklatılabilir olay akışı (her satırın ham JSON verisi açılabilir).
 
@@ -175,6 +184,8 @@ Eğer `git pull` yaptığınızda güncellemeler gelmiyorsa:
 TikTok LIVE Studio'yu kullanamıyorsanız ama telefondan canlı yayın açabiliyorsanız, oyunu telefonun **ekran paylaşımlı LIVE** özelliğiyle yayınlayabilirsiniz. Oyun bilgisayarda çalışır; telefon yalnızca ekranı gösterir ve TikTok bu ekranı yayınlar.
 
 TikTok'un **Mobil Oyun** modu ekranı **yatay** yayınladığı için telefon modu varsayılan olarak **yatay** açılır: solda büyük harita, sağda ilk 3 şehir ve hediye değerleri, altta canlı akış. Telefonu yan çevirin; dik tutarsanız ekranda "Telefonu yan çevirin" uyarısı çıkar. Dikey yayın isterseniz paneldeki **Dikey** seçeneğini kullanın (link sonuna `&orient=portrait` eklenir).
+
+**iPad ile yayın:** Aynı mod iPad'de de çalışır. iPad Safari tam ekranı destekler: **Yayına Başla**'ya dokunun ya da oyunu **Ana Ekrana Ekle** ile uygulama gibi açın. iPad'in daha geniş ekranında (4:3) sağ sütunda yeni izleyiciler için bir **Nasıl oynanır?** kartı da gösterilir.
 
 ### 1. Bilgisayarda oyunu başlatın
 

@@ -59,6 +59,14 @@ describe('TikTokBridge: tiktok-live-connector 2.6 (proto v3) messages', () => {
     assert.equal(bridge.extractSocialPayload('follow', follow).username, 'ayse_35');
   });
 
+  it('reads LIVE entries (member action 1 = joined)', () => {
+    const bridge = new TikTokBridge();
+    const joined = wire(proto.WebcastMemberMessage, { user: ayse, action: 1, memberCount: 40 });
+    assert.equal(bridge.extractMemberPayload(joined).username, 'ayse_35');
+    const subscribed = wire(proto.WebcastMemberMessage, { user: ayse, action: 3 });
+    assert.equal(bridge.extractMemberPayload(subscribed), null);
+  });
+
   it('reads gifts (nested gift name / diamonds / type) and keeps streak deltas', () => {
     const bridge = new TikTokBridge();
     const rose = base(proto.Gift, { id: '5655', name: 'Rose', diamondCount: 1, type: 1 });

@@ -10,7 +10,8 @@ import {
   computeStageScale,
   LANDSCAPE_STAGE_HEIGHT,
   LANDSCAPE_STAGE_WIDTH,
-  STAGE_HEIGHT
+  STAGE_HEIGHT,
+  TALL_LANDSCAPE_STAGE_HEIGHT
 } from '../public/js/stage-scaler.js';
 import { chooseQrVersion, encodeQr, qrToSvg } from '../public/js/qr-code.js';
 import { buildPhoneUrl, getLanAddresses } from '../server/network.js';
@@ -68,6 +69,12 @@ describe('Phone landscape (TikTok mobile gaming LIVE streams sideways)', () => {
     assert.ok(tablet.height > LANDSCAPE_STAGE_HEIGHT);
 
     assert.equal(computeLandscapeStage(800, 0), null);
+
+    // iPads (4:3, 1180 × 820) get the taller stage with the how-to card;
+    // phones held sideways do not.
+    assert.ok(computeLandscapeStage(1180, 820).height >= TALL_LANDSCAPE_STAGE_HEIGHT);
+    assert.ok(computeLandscapeStage(1194, 834).height >= TALL_LANDSCAPE_STAGE_HEIGHT);
+    assert.ok(computeLandscapeStage(844, 390).height < TALL_LANDSCAPE_STAGE_HEIGHT);
   });
 });
 

@@ -558,7 +558,7 @@ describe('v1.2 Persistence: exportState / importState & StateStore', () => {
       assert.equal(restored.cities.get('06').levelLabel, 'Kasaba');
       assert.equal(restored.cities.get('06').mayor.username, 'ankarali');
       assert.equal(restored.cities.get('06').playersCount, 1);
-      assert.equal(restored.cities.get('35').houses, 1);
+      assert.equal(restored.cities.get('35').houses, 2); // rose + first-like house
       assert.equal(restored.cities.get('35').likeProgress, 40);
       assert.equal(restored.cityWins.get('35'), 1);
       assert.equal(restored.winStreak.code, '35');
@@ -677,7 +677,8 @@ describe('v1.2 Free interactions: likes, follows & shares', () => {
   it('turns likes into houses city-wide, caps each viewer and ignores viewers without a city', () => {
     const engine = new GameEngine({
       roundDurationSec: 0,
-      socialRewards: { like: { likesPerHouse: 100, maxLikesPerUserPerRound: 150 } }
+      // Only the city-wide 100-like counter here; the first-like house has its own test.
+      socialRewards: { like: { firstLikeHouses: 0, likesPerHouse: 100, maxLikesPerUserPerRound: 150 } }
     });
     try {
       assert.equal(engine.handleSocial({ type: 'like', userId: 'x', username: 'yabanci', count: 500 }), null);
@@ -721,6 +722,35 @@ describe('v1.2 Free interactions: likes, follows & shares', () => {
       engine.resetRound();
       assert.equal(engine.cities.get('42').likeProgress, 0);
       assert.ok(engine.handleSocial({ type: 'like', userId: 'a', username: 'ayse', count: 10 }));
+    } finally {
+      engine.destroy();
+    }
+  });
+
+  it('gives a joined viewer one free house for their first like of each round', () => {
+    const engine = new GameEngine({ roundDurationSec: 0, autoAdvanceDelayMs: 0 });
+    try {
+      // Not joined yet: no house, and the free house is still available later.
+      assert.equal(engine.handleSocial({ type: 'like', userId: 'k', username: 'konyali', count: 3 }), null);
+      engine.handleComment({ userId: 'k', username: 'konyali', text: 'Konya' });
+
+      const first = engine.handleSocial({ type: 'like', userId: 'k', username: 'konyali', count: 1 });
+      assert.equal(first.housesAdded, 1);
+      assert.equal(first.buildEvent.source, 'like');
+      assert.equal(engine.cities.get('42').houses, 1);
+
+      // More likes only count towards the city's 100-like house.
+      assert.equal(engine.handleSocial({ type: 'like', userId: 'k', username: 'konyali', count: 5 }).housesAdded, 0);
+      assert.equal(engine.cities.get('42').houses, 1);
+
+      // Every viewer gets their own free house.
+      engine.handleComment({ userId: 'm', username: 'mersinli', text: 'Konya' });
+      assert.equal(engine.handleSocial({ type: 'like', userId: 'm', username: 'mersinli', count: 1 }).housesAdded, 1);
+      assert.equal(engine.cities.get('42').houses, 2);
+
+      // Again in the next round.
+      engine.resetRound();
+      assert.equal(engine.handleSocial({ type: 'like', userId: 'k', username: 'konyali', count: 1 }).housesAdded, 1);
     } finally {
       engine.destroy();
     }
@@ -783,7 +813,7 @@ describe('v1.2 Free interactions: likes, follows & shares', () => {
       await postJson(`${baseUrl}/api/simulate/comment`, { username: 'x', text: 'Sinop' });
       const res = await (await postJson(`${baseUrl}/api/simulate/social`, { username: 'x', type: 'like', count: 100 })).json();
       assert.equal(res.accepted, true);
-      assert.equal(res.housesAdded, 1);
+      assert.equal(res.housesAdded, 2); // first like of the round + 100 likes
       assert.equal(res.event.cityCode, '57');
     } finally {
       await instance.close();
@@ -1026,6 +1056,136 @@ describe('v1.3 Admin panel: player list', () => {
       const admin = await fetch(`${base}/admin`);
       assert.equal(admin.status, 200);
       assert.match(await admin.text(), /Admin/);
+    } finally {
+      await instance.close();
+    }
+  });
+});
+
+describe('Live viewers are never duplicated', () => {
+  it('treats a new TikTok id with a known username as the same viewer', () => {
+    const engine = new GameEngine({ autoAdvanceDelayMs: 0 });
+    try {
+      engine.handleComment({ userId: '7290000000000000001', username: 'cancangfb', nickname: 'Can', text: 'İstanbul' });
+      // The same person reaches us with another id (e.g. a gift message).
+      engine.handleGift({ userId: '7290000000000000999', username: 'CanCangfb', giftId: 'rose', repeatCount: 2 });
+      engine.handleGift({ userId: '7290000000000000999', username: 'cancangfb', giftId: 'rose' });
+
+      const { total, players } = engine.getPlayers();
+      assert.equal(total, 1);
+      assert.equal(players[0].cityName, 'İstanbul');
+      assert.equal(engine.cities.get('34').playersCount, 1);
+      assert.equal(engine.cities.get('34').houses, 3);
+      assert.equal(engine.getTopBuilders(10).length, 1);
+
+      // A different person is still a different viewer.
+      engine.handleComment({ userId: '7290000000000000777', username: 'ok2329', text: 'Adana' });
+      assert.equal(engine.getPlayers().total, 2);
+    } finally {
+      engine.destroy();
+    }
+  });
+
+  it('cleans up viewers saved twice under different ids', () => {
+    const engine = new GameEngine({ autoAdvanceDelayMs: 0 });
+    const restored = new GameEngine({ autoAdvanceDelayMs: 0 });
+    try {
+      engine.handleComment({ userId: 'a-1', username: 'ok2329', text: 'Adana' });
+      const saved = engine.exportState();
+      saved.players.push({ ...saved.players[0], userId: 'a-2', joinedAt: saved.players[0].joinedAt + 1000 });
+      assert.equal(restored.importState(saved), true);
+      assert.equal(restored.getPlayers().total, 1);
+      assert.equal(restored.getPlayers().players[0].userId, 'a-1');
+      assert.equal(restored.cities.get('01').playersCount, 1);
+    } finally {
+      engine.destroy();
+      restored.destroy();
+    }
+  });
+});
+
+describe('Audience log for the admin panel (viewers & comments)', () => {
+  it('records entries, every comment, likes and gifts per viewer, joined or not', () => {
+    const engine = new GameEngine({ autoAdvanceDelayMs: 0 });
+    const chats = [];
+    const entries = [];
+    engine.on('chat:message', (c) => chats.push(c));
+    engine.on('viewer:enter', (e) => entries.push(e));
+    try {
+      engine.handleViewerEnter({ userId: '1', username: 'yeni_gelen', nickname: 'Yeni', avatarUrl: 'https://p16.example/a.webp' });
+      engine.handleComment({ userId: '1', username: 'yeni_gelen', text: 'selam herkese' });
+      engine.handleSocial({ type: 'like', userId: '1', username: 'yeni_gelen', count: 12 });
+      engine.handleComment({ userId: '2', username: 'trabzonlu', text: 'Trabzon' });
+      engine.handleSocial({ type: 'like', userId: '2', username: 'trabzonlu', count: 1 });
+      engine.handleGift({ userId: '2', username: 'trabzonlu', giftId: 'doughnut', repeatCount: 2 });
+
+      assert.equal(entries.length, 1);
+      assert.equal(entries[0].username, 'yeni_gelen');
+      assert.equal(chats.length, 2);
+      assert.deepEqual(
+        chats.map((c) => [c.username, c.joinResult, c.cityName]),
+        [['yeni_gelen', 'none', null], ['trabzonlu', 'joined', 'Trabzon']]
+      );
+      assert.equal(engine.getRecentComments(10)[0].text, 'Trabzon');
+
+      const all = engine.getViewers();
+      assert.deepEqual(all.counts, { all: 2, joined: 1, notJoined: 1, live: 2, test: 0 });
+      const newcomer = engine.getViewers({ filter: 'notJoined' }).viewers[0];
+      assert.equal(newcomer.username, 'yeni_gelen');
+      assert.equal(newcomer.visits, 1);
+      assert.equal(newcomer.comments, 1);
+      assert.equal(newcomer.lastComment, 'selam herkese');
+      assert.equal(newcomer.likes, 12, 'likes without a city are still logged');
+      assert.equal(newcomer.houses, 0);
+      assert.equal(newcomer.cityName, null);
+      assert.equal(newcomer.avatarUrl, 'https://p16.example/a.webp');
+
+      const builder = engine.getViewers({ sort: 'gifts' }).viewers[0];
+      assert.equal(builder.username, 'trabzonlu');
+      assert.equal(builder.cityName, 'Trabzon');
+      assert.equal(builder.gifts, 2);
+      assert.ok(builder.coins > 0);
+      assert.equal(builder.houses, engine.cities.get('61').houses, 'first-like house + doughnut houses');
+      assert.equal(engine.getViewers({ search: 'herkese' }).viewers[0].username, 'yeni_gelen');
+
+      // Kept across rounds and through a restart.
+      engine.resetRound();
+      const restored = new GameEngine({ autoAdvanceDelayMs: 0 });
+      assert.equal(restored.importState(JSON.parse(JSON.stringify(engine.exportState()))), true);
+      assert.equal(restored.getViewers().total, 2);
+      assert.equal(restored.getViewers({ filter: 'notJoined' }).viewers[0].likes, 12);
+      assert.equal(restored.getRecentComments(5).length, 2);
+      restored.handleComment({ username: 'trabzonlu', text: 'hadi' });
+      assert.equal(restored.getRecentComments(1)[0].id, 3);
+      restored.destroy();
+    } finally {
+      engine.destroy();
+    }
+  });
+
+  it('serves GET /api/viewers and /api/comments and broadcasts chat:message', async () => {
+    const instance = createAppServer();
+    try {
+      const baseUrl = await listen(instance);
+      const ws = new WebSocket(baseUrl.replace('http', 'ws'));
+      const chat = new Promise((resolve) => {
+        ws.on('message', (raw) => {
+          const msg = JSON.parse(String(raw));
+          if (msg.type === 'chat:message') resolve(msg.data);
+        });
+      });
+      await new Promise((resolve) => ws.once('open', resolve));
+      await postJson(`${baseUrl}/api/simulate/comment`, { username: 'izmirli', text: 'İzmir' });
+      const broadcast = await chat;
+      assert.equal(broadcast.cityName, 'İzmir');
+      ws.close();
+
+      const viewers = await (await fetch(`${baseUrl}/api/viewers?filter=joined`)).json();
+      assert.equal(viewers.ok, true);
+      assert.equal(viewers.viewers[0].username, 'izmirli');
+      assert.equal(viewers.viewers[0].cityName, 'İzmir');
+      const comments = await (await fetch(`${baseUrl}/api/comments?limit=5`)).json();
+      assert.equal(comments.comments[0].text, 'İzmir');
     } finally {
       await instance.close();
     }

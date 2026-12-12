@@ -189,26 +189,43 @@ export class GameWSClient {
     });
   }
 
-  simulateComment({ username, text }) {
+  // `userId` (optional): the viewer's TikTok id, so actions from the admin
+  // panel land on the same viewer instead of creating a username-only copy.
+  simulateComment({ username, text, userId }) {
+    const payload = { username, text };
+    if (userId) payload.userId = userId;
     return this._requestJson("/api/simulate/comment", {
       method: "POST",
-      body: JSON.stringify({ username, text }),
+      body: JSON.stringify(payload),
     });
   }
 
-  simulateGift({ username, giftId, repeatCount = 1, cityCode = "" }) {
+  simulateGift({ username, giftId, repeatCount = 1, cityCode = "", userId }) {
     const payload = { username, giftId, repeatCount: Number(repeatCount) || 1 };
     if (cityCode) payload.cityCode = cityCode;
+    if (userId) payload.userId = userId;
     return this._requestJson("/api/simulate/gift", {
       method: "POST",
       body: JSON.stringify(payload),
     });
   }
 
-  simulateSocial({ username, type, count = 1 }) {
+  simulateEnter({ username, nickname, userId }) {
+    const payload = { username };
+    if (nickname) payload.nickname = nickname;
+    if (userId) payload.userId = userId;
+    return this._requestJson("/api/simulate/enter", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  simulateSocial({ username, type, count = 1, userId }) {
+    const payload = { username, type, count: Number(count) || 1 };
+    if (userId) payload.userId = userId;
     return this._requestJson("/api/simulate/social", {
       method: "POST",
-      body: JSON.stringify({ username, type, count: Number(count) || 1 }),
+      body: JSON.stringify(payload),
     });
   }
 
