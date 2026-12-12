@@ -82,6 +82,7 @@ export class StreamerPanel {
 
       phoneModeGroup: document.getElementById("phone-mode-group"),
       phoneLinkSource: document.getElementById("phone-link-source"),
+      phoneOrient: document.getElementById("phone-orient"),
       phoneQr: document.getElementById("phone-qr"),
       inputPhoneUrl: document.getElementById("input-phone-url"),
       btnCopyPhoneUrl: document.getElementById("btn-copy-phone-url"),
@@ -91,6 +92,8 @@ export class StreamerPanel {
     // Phone broadcast links from GET /api/network (streamer PC only).
     this.network = null;
     this.phoneSource = "lan";
+    // TikTok's mobile gaming LIVE streams sideways: landscape by default.
+    this.phoneOrient = "landscape";
     this.networkLoading = null;
 
     this._bindEvents();
@@ -280,6 +283,12 @@ export class StreamerPanel {
     this.el.btnCopyPhoneUrl?.addEventListener("click", () => {
       this._copyField(this.el.inputPhoneUrl, this.el.btnCopyPhoneUrl, "");
     });
+    this.el.phoneOrient?.querySelectorAll("[data-phone-orient]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.phoneOrient = btn.getAttribute("data-phone-orient") === "portrait" ? "portrait" : "landscape";
+        this._renderPhoneLink();
+      });
+    });
     this.el.phoneLinkSource?.querySelectorAll("[data-phone-source]").forEach((btn) => {
       btn.addEventListener("click", () => {
         this.phoneSource = btn.getAttribute("data-phone-source") === "public" ? "public" : "lan";
@@ -404,7 +413,11 @@ export class StreamerPanel {
         btn.classList.toggle("is-active", btn.getAttribute("data-phone-source") === source);
       });
     }
-    const url = options[source] || "";
+    this.el.phoneOrient?.querySelectorAll("[data-phone-orient]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.getAttribute("data-phone-orient") === this.phoneOrient);
+    });
+    const baseUrl = options[source] || "";
+    const url = baseUrl && this.phoneOrient === "portrait" ? `${baseUrl}&orient=portrait` : baseUrl;
 
     if (inputPhoneUrl) inputPhoneUrl.value = url;
     if (phoneQr) {

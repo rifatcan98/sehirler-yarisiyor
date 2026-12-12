@@ -1,7 +1,7 @@
 /**
  * Şehirler Yarışıyor — Main Application Entry Point
  *
- * Parses URL query params (?layout=9x16|16x9&obs=1&bg=transparent|chroma&demo=1&safezone=1&sound=1&phone=1&admin=TOKEN),
+ * Parses URL query params (?layout=9x16|16x9&obs=1&bg=transparent|chroma&demo=1&safezone=1&sound=1&phone=1&orient=portrait&admin=TOKEN),
  * initializes the 81-province Turkey SVG Map Renderer, Broadcast HUD Controller,
  * WebSocket Client, SoundFX synthesizer, and Streamer Control Panel.
  */
@@ -21,6 +21,8 @@ function parseInitialConfig() {
 
   // Phone broadcast mode (TikTok screen-share LIVE): vertical, no controls.
   const phone = params.get("phone") === "1" || params.get("phone") === "true";
+  // TikTok's mobile gaming LIVE streams the screen sideways: landscape by default.
+  const orient = phone ? (params.get("orient") === "portrait" ? "portrait" : "landscape") : null;
   const obs = phone || params.get("obs") === "1" || params.get("obs") === "true";
   const demo = params.get("demo") === "1" || params.get("demo") === "true";
   const safezone = params.get("safezone") === "1" || params.get("safezone") === "true";
@@ -53,7 +55,7 @@ function parseInitialConfig() {
   const soundEnabled =
     rawSound === "1" ? true : rawSound === "0" || obs ? false : savedSound;
 
-  return { layout, bg, obs, demo, safezone, soundEnabled, phone };
+  return { layout, bg, obs, demo, safezone, soundEnabled, phone, orient };
 }
 
 function bootstrap() {
@@ -61,6 +63,7 @@ function bootstrap() {
   if (config.phone) {
     for (const el of [document.documentElement, document.body, document.getElementById("app")]) {
       el?.setAttribute("data-phone", "1");
+      el?.setAttribute("data-orient", config.orient);
     }
   }
 
@@ -192,7 +195,7 @@ function bootstrap() {
   initStageScaler(document.getElementById("app"));
 
   if (config.phone) {
-    initPhoneMode({ soundFx, onSoundChange: () => streamerPanel?.syncSoundIcon() });
+    initPhoneMode({ soundFx, orient: config.orient, onSoundChange: () => streamerPanel?.syncSoundIcon() });
   }
 
   wsClient.start();

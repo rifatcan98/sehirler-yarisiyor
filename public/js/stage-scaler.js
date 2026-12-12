@@ -13,9 +13,14 @@
  * also below 1, and stretched to the phone's taller aspect ratio (--stage-h)
  * so it fills the whole screen with the same proportional safe zones.
  *
+ * Phone landscape (`?phone=1`, default; data-orient="landscape"): TikTok's
+ * mobile gaming LIVE broadcasts the screen sideways, so the compact layout is
+ * re-arranged on a landscape stage (746.67 × 420 design) that is stretched
+ * to the phone's aspect ratio in both directions (--stage-w, --stage-h).
+ *
  * Sets on <body> and #app:
  *   - data-stage="scaled" | "fluid"
- *   - --stage-scale and, in phone mode, --stage-h (on #app)
+ *   - --stage-scale and, in phone mode, --stage-h / --stage-w (on #app)
  */
 
 export const STAGE_WIDTH = 480;
@@ -44,6 +49,22 @@ export function computePhoneStage(viewportWidth, viewportHeight) {
   return { scale: computeStageScale(w, h), height: STAGE_HEIGHT };
 }
 
+export const LANDSCAPE_STAGE_HEIGHT = 420;
+export const LANDSCAPE_STAGE_WIDTH = (LANDSCAPE_STAGE_HEIGHT * 16) / 9;
+
+/**
+ * Phone landscape: scale so the 746.67 × 420 design fits, then stretch the
+ * stage to the remaining space so it fills the whole screen.
+ * Returns `{ scale, width, height }` in stage pixels, or null.
+ */
+export function computeLandscapeStage(viewportWidth, viewportHeight) {
+  const w = Number(viewportWidth) || 0;
+  const h = Number(viewportHeight) || 0;
+  if (w <= 0 || h <= 0) return null;
+  const scale = Math.min(w / LANDSCAPE_STAGE_WIDTH, h / LANDSCAPE_STAGE_HEIGHT);
+  return { scale, width: w / scale, height: h / scale };
+}
+
 export function initStageScaler(appEl = document.getElementById("app")) {
   if (!appEl || typeof window === "undefined") return () => {};
 
@@ -53,8 +74,17 @@ export function initStageScaler(appEl = document.getElementById("app")) {
     frame = 0;
     const isVertical = appEl.getAttribute("data-layout") === "9x16";
     const isPhone = appEl.getAttribute("data-phone") === "1";
-    const phoneStage = isVertical && isPhone ? computePhoneStage(window.innerWidth, window.innerHeight) : null;
-    const scale = phoneStage ? phoneStage.scale : computeStageScale(window.innerWidth, window.innerHeight);
+    const isLandscape = isPhone && appEl.getAttribute("data-orient") === "landscape";
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let phoneStage = null;
+    if (isVertical && isLandscape) {
+      phoneStage = computeLandscapeStage(vw, vh);
+    } else if (isVertical && isPhone) {
+      const portrait = computePhoneStage(vw, vh);
+      phoneStage = portrait && { ...portrait, width: null };
+    }
+    const scale = phoneStage ? phoneStage.scale : computeStageScale(vw, vh);
     const scaled = isVertical && (phoneStage ? scale > 0 : scale >= 1);
     const mode = scaled ? "scaled" : "fluid";
 
@@ -67,6 +97,11 @@ export function initStageScaler(appEl = document.getElementById("app")) {
       appEl.style.setProperty("--stage-h", `${phoneStage.height.toFixed(2)}px`);
     } else {
       appEl.style.removeProperty("--stage-h");
+    }
+    if (scaled && phoneStage?.width) {
+      appEl.style.setProperty("--stage-w", `${phoneStage.width.toFixed(2)}px`);
+    } else {
+      appEl.style.removeProperty("--stage-w");
     }
     if (document.body.getAttribute("data-stage") !== mode) {
       document.body.setAttribute("data-stage", mode);
@@ -83,7 +118,7 @@ export function initStageScaler(appEl = document.getElementById("app")) {
   window.addEventListener("resize", schedule);
   // The layout toggle (16:9 ⇄ 9:16) only changes data-layout attributes.
   const observer = new MutationObserver(update);
-  observer.observe(appEl, { attributes: true, attributeFilter: ["data-layout", "data-phone"] });
+  observer.observe(appEl, { attributes: true, attributeFilter: ["data-layout", "data-phone", "data-orient"] });
   update();
 
   return () => {

@@ -165,13 +165,16 @@ Eğer `git pull` yaptığınızda güncellemeler gelmiyorsa:
 | `demo` | `0`, `1` | `1` olduğunda sayfa açılır açılmaz demo botu başlatır |
 | `safezone` | `0`, `1` | `1` olduğunda 9:16 TikTok arayüz güvenli alan çizgilerini gösterir |
 | `sound` | `0`, `1` | `1` olduğunda Web Audio ses efektlerini başlangıçta aktif eder |
-| `phone` | `0`, `1` | `1` olduğunda **telefon yayın modu**: 9:16, kontroller gizli, ekranın tamamını doldurur (bkz. Telefondan Yayın) |
+| `phone` | `0`, `1` | `1` olduğunda **telefon yayın modu**: kontroller gizli, ekranın tamamını doldurur; varsayılan **yatay** (TikTok oyun modu) (bkz. Telefondan Yayın) |
+| `orient` | `landscape` (varsayılan), `portrait` | Yalnızca `phone=1` ile: `portrait` dikey 9:16 telefon yayını |
 
 ---
 
 ## Telefondan Yayın (TikTok Ekran Paylaşımı)
 
 TikTok LIVE Studio'yu kullanamıyorsanız ama telefondan canlı yayın açabiliyorsanız, oyunu telefonun **ekran paylaşımlı LIVE** özelliğiyle yayınlayabilirsiniz. Oyun bilgisayarda çalışır; telefon yalnızca ekranı gösterir ve TikTok bu ekranı yayınlar.
+
+TikTok'un **Mobil Oyun** modu ekranı **yatay** yayınladığı için telefon modu varsayılan olarak **yatay** açılır: solda büyük harita, sağda ilk 3 şehir ve hediye değerleri, altta canlı akış. Telefonu yan çevirin; dik tutarsanız ekranda "Telefonu yan çevirin" uyarısı çıkar. Dikey yayın isterseniz paneldeki **Dikey** seçeneğini kullanın (link sonuna `&orient=portrait` eklenir).
 
 ### 1. Bilgisayarda oyunu başlatın
 
@@ -195,8 +198,8 @@ Açılışta pencerede telefona yazılacak adres de görünür:
 
 | Telefon | Yapılacak |
 | --- | --- |
-| **Android (Chrome)** | **Yayına Başla**'ya dokunun: tam ekran açılır. Tam ekrandan çıkarsanız ekrana bir kez dokunun. |
-| **iPhone (Safari)** | Safari'de sayfa tam ekran olamaz: **Paylaş → Ana Ekrana Ekle** deyin ve oyunu ana ekrandaki **Şehirler** simgesinden açın; adres çubuğu olmadan açılır. |
+| **Android (Chrome)** | **Otomatik döndürme** açık olsun. **Yayına Başla**'ya dokunun: tam ekran açılır ve ekran yatayda kilitlenir. Tam ekrandan çıkarsanız ekrana bir kez dokunun. |
+| **iPhone (Safari)** | Denetim Merkezi'nde **Dikey Yön Kilidi** kapalı olsun. Safari'de sayfa tam ekran olamaz: **Paylaş → Ana Ekrana Ekle** deyin ve oyunu ana ekrandaki **Şehirler** simgesinden açın; adres çubuğu olmadan açılır. |
 
 Ekranın kararmasını oyun kendisi engeller, ancak bu yalnızca `https` linkte (tünel) ya da ana ekran uygulamasında çalışır. Wi-Fi linkiyle açtıysanız yayın boyunca **otomatik kilidi kapatın** (iPhone: Ayarlar → Ekran ve Parlaklık → Otomatik Kilit → Hiçbir Zaman; Android: Ayarlar → Ekran → Ekran zaman aşımı).
 
@@ -204,12 +207,12 @@ Ekranın kararmasını oyun kendisi engeller, ancak bu yalnızca `https` linkte 
 
 1. Telefonu **Rahatsız Etmeyin** moduna alın (bildirimler yayında görünür) ve şarja takın.
 2. TikTok → **+** → **LIVE** → **Mobil Oyun / Ekran paylaşımı** seçeneğiyle yayını başlatın (adı ülkeye ve sürüme göre değişebilir).
-3. Tarayıcıya / Şehirler uygulamasına dönün ve **Yayına Başla**'ya dokunun. Kutu kaybolur, ekranda yalnızca oyun kalır; dokunmalar haritayı etkilemez.
+3. Telefonu **yan çevirin**, tarayıcıya / Şehirler uygulamasına dönün ve **Yayına Başla**'ya dokunun. Kutu kaybolur, ekranda yalnızca oyun kalır; dokunmalar haritayı etkilemez.
 4. Bilgisayardaki Yayıncı Paneli'nde kendi kullanıcı adınızı yazıp **Bağlan**'a basın. Yorumlar ve hediyeler telefondaki haritaya yansır.
 
 > - Tur süresi, sıfırlama ve demo bot gibi kontroller bilgisayardaki panelden yapılır; telefon yalnızca görüntüdür.
 > - Ses efektlerini telefondan yayına vermek için başlangıç kutusundaki **Ses efektleri** kutucuğunu işaretleyin.
-> - Altta ve üstte boş kalan alan bilerek bırakılmıştır: TikTok'un yorumları ve profil çubuğu oraya gelir.
+> - Dikey (`orient=portrait`) yayında altta ve üstte boş kalan alan bilerek bırakılmıştır: TikTok'un yorumları ve profil çubuğu oraya gelir.
 > - Wi-Fi adresi (ör. `192.168.1.25`) modem yeniden başlayınca değişebilir; ana ekran simgesi açılmazsa paneldeki QR kodu yeniden okutun.
 
 ---

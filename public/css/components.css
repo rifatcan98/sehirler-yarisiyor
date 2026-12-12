@@ -1393,6 +1393,12 @@ body[data-layout="9x16"] .stat-value,
   top: calc(var(--stage-h, 853.333px) * 0.125 + 54px);
 }
 
+/* Phone landscape: no TikTok top bar over the stage, just below the header. */
+[data-layout="9x16"][data-orient="landscape"][data-stage="scaled"] .close-race-banner,
+[data-layout="9x16"][data-orient="landscape"][data-stage="scaled"] .takeover-banner {
+  top: 52px;
+}
+
 /* Ensure right-sidebar Activity Feed and Gift Legend never crush each other */
 .panel-right .hud-panel--feed {
   flex: 1 1 56%;
@@ -1549,4 +1555,107 @@ body[data-phone-live="1"] .app-shell {
   display: block;
   width: 100%;
   height: auto;
+}
+
+/* Phone landscape: prompt while the phone is held upright (phone-mode.js). */
+.phone-rotate {
+  display: none;
+}
+
+@media (orientation: portrait) {
+  html[data-orient="landscape"] .phone-rotate {
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 24px;
+    background: var(--bg-sea-deep);
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    text-align: center;
+  }
+}
+
+.phone-rotate__icon {
+  font-size: 56px;
+  line-height: 1;
+  animation: phone-rotate-hint 2.4s ease-in-out infinite;
+}
+
+.phone-rotate__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.phone-rotate__text {
+  margin: 0;
+  max-width: 300px;
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+@keyframes phone-rotate-hint {
+  0%, 20% { transform: rotate(0deg); }
+  50%, 80% { transform: rotate(90deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-rotate__icon {
+    animation: none;
+    transform: rotate(90deg);
+  }
+}
+
+/* Start card on a short landscape screen: two columns, scrolls if needed. */
+.phone-start {
+  align-items: safe center;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .phone-start__card {
+    max-width: 720px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    column-gap: 18px;
+    padding: 14px 16px;
+    font-size: 14px;
+  }
+
+  .phone-start__title {
+    grid-column: 1 / -1;
+    margin-bottom: 8px;
+  }
+
+  .phone-start__steps {
+    grid-column: 1;
+    grid-row: 2 / span 4;
+    margin: 0;
+  }
+
+  .phone-start__notes,
+  .phone-start__sound,
+  .phone-start__button,
+  .phone-start__hint {
+    grid-column: 2;
+  }
+
+  .phone-start__notes {
+    margin-bottom: 10px;
+  }
+
+  .phone-start__sound {
+    margin-bottom: 10px;
+  }
+
+  .phone-start__hint {
+    margin-top: 8px;
+  }
 }
