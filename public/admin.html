@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#081019">
+  <title>Admin / Test Paneli — Şehirler Yarışıyor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body class="admin">
+  <!-- ===== Status bar ===== -->
+  <header class="adm-top">
+    <div class="adm-brand">
+      <strong>Şehirler Yarışıyor</strong>
+      <span>Admin / Test Paneli</span>
+    </div>
+    <ul class="adm-stats" aria-label="Oyun durumu">
+      <li><span>Sunucu</span><b id="st-conn" class="pill pill--wait">Bağlanıyor</b></li>
+      <li><span>TikTok</span><b id="st-tiktok" class="pill">Bağlı değil</b></li>
+      <li><span>Demo bot</span><b id="st-bot" class="pill">Kapalı</b></li>
+      <li><span>Tur</span><b id="st-round">#1</b></li>
+      <li><span>Süre</span><b id="st-timer" class="tabular">05:00</b></li>
+      <li><span>Oyuncu</span><b id="st-players" class="tabular">0</b></li>
+      <li><span>Toplam ev</span><b id="st-houses" class="tabular">0</b></li>
+    </ul>
+    <a class="btn btn-ghost" href="/" target="_blank" rel="noopener">Oyun ekranını aç</a>
+  </header>
+
+  <div id="adm-denied" class="adm-denied" role="alert" hidden></div>
+
+  <main class="adm-grid">
+    <!-- ===== Column 1: game controls ===== -->
+    <section class="adm-col" aria-label="Oyun kontrolleri">
+      <article class="card">
+        <h2>Tur ve zamanlayıcı</h2>
+        <div class="timer-row">
+          <div class="timer-big tabular" id="timer-big">05:00</div>
+          <div id="timer-state" class="timer-state">Duraklatıldı</div>
+        </div>
+        <div class="seg" id="timer-durations" role="group" aria-label="Tur süresi">
+          <button type="button" class="btn" data-duration="60">1 dk</button>
+          <button type="button" class="btn" data-duration="180">3 dk</button>
+          <button type="button" class="btn" data-duration="300">5 dk</button>
+          <button type="button" class="btn" data-duration="600">10 dk</button>
+          <button type="button" class="btn" data-duration="0">Süresiz</button>
+        </div>
+        <div class="row">
+          <button type="button" class="btn btn-primary" id="btn-timer-toggle">Başlat</button>
+          <button type="button" class="btn" id="btn-golden">Altın dakikaya atla</button>
+          <button type="button" class="btn" id="btn-finish">Turu bitir</button>
+        </div>
+        <button type="button" class="btn btn-danger btn-block" id="btn-reset">Yeni tur başlat (sıfırla)</button>
+        <p class="hint">Yeni tur evleri, inşaatçıları ve akışı siler; izleyicilerin takımı korunur.</p>
+      </article>
+
+      <article class="card">
+        <h2>Hazır test senaryoları</h2>
+        <p class="hint">Test izleyicileri <code>test_</code> ile başlar; gerçek izleyicilere dokunulmaz.</p>
+        <div class="scenarios" id="scenarios"></div>
+      </article>
+
+      <article class="card">
+        <h2>Demo bot</h2>
+        <div class="row">
+          <button type="button" class="btn btn-primary" id="btn-bot">Botu başlat</button>
+        </div>
+        <div class="seg" id="bot-speeds" role="group" aria-label="Bot hızı">
+          <button type="button" class="btn" data-speed="slow">Yavaş</button>
+          <button type="button" class="btn" data-speed="normal">Normal</button>
+          <button type="button" class="btn" data-speed="fast">Hızlı</button>
+          <button type="button" class="btn" data-speed="chaos">Kaos</button>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>TikTok canlı bağlantısı</h2>
+        <form class="row" id="form-tiktok">
+          <input id="in-tiktok" class="input" type="text" placeholder="@kullaniciadi" autocomplete="off" spellcheck="false" aria-label="TikTok kullanıcı adı">
+          <button type="submit" class="btn btn-primary" id="btn-tiktok">Bağlan</button>
+          <button type="button" class="btn" id="btn-tiktok-off" hidden>Kes</button>
+        </form>
+        <p class="hint" id="tiktok-msg" aria-live="polite">Bağlı değil.</p>
+      </article>
+    </section>
+
+    <!-- ===== Column 2: act as a viewer ===== -->
+    <section class="adm-col" aria-label="İzleyici olarak test">
+      <article class="card">
+        <h2>İzleyiciler</h2>
+        <form class="row" id="form-join">
+          <input id="in-new-user" class="input" type="text" placeholder="test_kullanici" value="test_ayse" autocomplete="off" spellcheck="false" aria-label="Yeni izleyici kullanıcı adı">
+          <input id="in-new-city" class="input" type="text" list="city-list" placeholder="Şehir veya plaka" value="İzmir" autocomplete="off" aria-label="Katılacağı şehir">
+          <button type="submit" class="btn btn-primary">Katıl</button>
+        </form>
+        <div class="row">
+          <input id="in-search" class="input" type="search" placeholder="Ara: kullanıcı veya şehir" aria-label="İzleyici ara">
+          <label class="check"><input type="checkbox" id="chk-test-only"> Yalnızca test_</label>
+        </div>
+        <ul class="viewers" id="viewers" aria-label="İzleyici listesi"></ul>
+        <p class="hint" id="viewers-count"></p>
+      </article>
+
+      <article class="card card--focus" id="actor-card">
+        <div class="actor" id="actor">
+          <div>
+            <span class="hint">Seçili izleyici</span>
+            <h2 id="actor-name">Kimse seçilmedi</h2>
+          </div>
+          <span class="team" id="actor-team">Takımsız</span>
+        </div>
+
+        <form class="row" id="form-comment">
+          <input id="in-comment" class="input" type="text" placeholder="Yorum yaz (ör. Ankara, 34, !katil urfa)" autocomplete="off" aria-label="Yorum">
+          <button type="submit" class="btn">Yorum gönder</button>
+        </form>
+
+        <h3>Hediye gönder</h3>
+        <div class="row row--tight">
+          <span class="hint">Adet</span>
+          <div class="seg seg--small" id="gift-counts" role="group" aria-label="Hediye adedi">
+            <button type="button" class="btn is-active" data-count="1">×1</button>
+            <button type="button" class="btn" data-count="5">×5</button>
+            <button type="button" class="btn" data-count="10">×10</button>
+            <button type="button" class="btn" data-count="50">×50</button>
+          </div>
+        </div>
+        <div class="gifts" id="gifts-build"></div>
+
+        <h3>Saldırı ve savunma</h3>
+        <div class="row row--tight">
+          <label class="hint" for="sel-target">Sabotaj hedefi</label>
+          <select id="sel-target" class="input" aria-describedby="target-hint">
+            <option value="">Otomatik (canlıdaki gibi: en güçlü rakip)</option>
+          </select>
+        </div>
+        <p class="hint" id="target-hint">Canlı yayında izleyici hedef seçemez; belirli şehir yalnızca test içindir.</p>
+        <div class="gifts" id="gifts-tactic"></div>
+
+        <h3>Ücretsiz etkileşimler</h3>
+        <div class="gifts gifts--social">
+          <button type="button" class="gift" data-social="like" data-count="100"><b>Beğeni ×100</b><span>+1 ev (şehir geneli)</span></button>
+          <button type="button" class="gift" data-social="follow"><b>Takip</b><span>+1 ev · turda 1 kez</span></button>
+          <button type="button" class="gift" data-social="share"><b>Paylaşım</b><span>+1 ev · turda 3 kez</span></button>
+        </div>
+
+        <div class="result" id="result" role="status" aria-live="polite">Bir izleyici seçin ya da yeni bir test izleyicisi ekleyin.</div>
+      </article>
+    </section>
+
+    <!-- ===== Column 3: preview, leaderboard, event log ===== -->
+    <section class="adm-col adm-col--wide" aria-label="Canlı izleme">
+      <article class="card">
+        <div class="card-head">
+          <h2>Canlı önizleme</h2>
+          <div class="seg seg--small" id="preview-modes" role="group" aria-label="Önizleme düzeni">
+            <button type="button" class="btn is-active" data-preview="9x16">9:16</button>
+            <button type="button" class="btn" data-preview="16x9">16:9</button>
+            <button type="button" class="btn" data-preview="off">Kapalı</button>
+          </div>
+        </div>
+        <div class="preview" id="preview"></div>
+      </article>
+
+      <article class="card">
+        <h2>Sıralama</h2>
+        <ol class="board" id="board"></ol>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h2>Olay akışı</h2>
+          <div class="row row--tight">
+            <button type="button" class="btn btn-sm" id="btn-log-pause" aria-pressed="false">Duraklat</button>
+            <button type="button" class="btn btn-sm" id="btn-log-clear">Temizle</button>
+          </div>
+        </div>
+        <div class="chips" id="log-filters" role="group" aria-label="Olay türü filtresi"></div>
+        <ol class="log" id="log" aria-live="off"></ol>
+      </article>
+    </section>
+  </main>
+
+  <datalist id="city-list"></datalist>
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>

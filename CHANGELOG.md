@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Admin / Test Panel at `/admin` (`public/admin.html`, `public/css/admin.css`, `public/js/admin.js`):** A full-page testing cockpit next to the broadcast. Pick any viewer (or add a `test_` viewer with a city) and act as them: comments, gifts ×1/×5/×10/×50, likes, follows and shares. Sabotage defaults to automatic targeting, exactly as on TikTok, with an optional fixed target for tests. After each action the panel explains what the server did (houses added and multipliers, who the meteor hit, shield blocks, fizzles, gifts queued during the champion screen, takeovers). Ten one-click scenarios (four-city start, close race, leadership change, meteor on the leader, shield block, team fire, golden minute, crowd join, like rain, round end + gift queue), round/timer/bot/TikTok controls with a two-click reset, a live 9:16 / 16:9 preview, the leaderboard and a filterable, pausable event log with raw JSON. Linked from the Streamer Panel ("Gelişmiş test paneli").
+- **`GET /api/players?limit=&search=` (`server/index.js`, `GameEngine.getPlayers()`):** Lists viewers and their city, newest first, with `tr-TR` case-insensitive search by username, nickname or city.
+
 ### Changed
+- `captureAdminToken()` moved to `public/js/admin-token.js` so the game screen and the admin panel share it.
 - **9:16 fills the whole OBS frame (`public/js/stage-scaler.js`, `public/css/layout.css`):** The 9:16 TikTok view was capped at 480 px wide, so in the recommended `1080 × 1920` OBS Browser Source it filled only 44% of the frame and text was too small to read on TikTok. The 9:16 layout is now drawn on a fixed 480 × 853 stage and scaled to fit (×2.25 at 1080 × 1920, ×1.5 at 720 × 1280, also in desktop previews), keeping the same composition and safe zones. The takeover, close-race and champion overlays and the streamer drawer scale with it; phones keep the fluid layout.
 - **#1 takeover banner in 9:16 below TikTok's top bar:** It sat at the very top of the frame, under TikTok's streamer bar; it now appears just below the header, inside the safe zone.
 - The 9:16 gift strip and ticker now use the same 10 px side inset as the rest of the layout instead of touching the frame edge.

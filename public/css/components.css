@@ -1404,3 +1404,9 @@ body[data-layout="9x16"] .stat-value,
   font-size: 0.72rem;
   color: #e2e8f0;
 }
+
+.drawer-admin-link {
+  display: flex;
+  justify-content: center;
+  text-decoration: none;
+}

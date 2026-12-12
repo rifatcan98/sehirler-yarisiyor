@@ -925,3 +925,52 @@ describe('v1.2.1 Stability: malformed input never crashes the server', () => {
     engine.destroy();
   });
 });
+
+describe('v1.3 Admin panel: player list', () => {
+  it('lists viewers newest first with their city, filtered by search', () => {
+    const engine = new GameEngine();
+    engine.handleComment({ userId: 'u1', username: 'ayse_35', text: 'İzmir' });
+    engine.handleComment({ userId: 'u2', username: 'mert_34', text: '!katil 34' });
+    engine.handleComment({ userId: 'u1', username: 'ayse_35', text: 'Ankara' });
+
+    const all = engine.getPlayers();
+    assert.equal(all.total, 2);
+    assert.deepEqual(
+      all.players.map((p) => [p.username, p.cityCode, p.cityName]),
+      [['ayse_35', '06', 'Ankara'], ['mert_34', '34', 'İstanbul']]
+    );
+
+    const byName = engine.getPlayers({ search: 'MERT' });
+    assert.deepEqual(byName.players.map((p) => p.username), ['mert_34']);
+    assert.equal(byName.total, 1);
+    const byCity = engine.getPlayers({ search: 'ankara' });
+    assert.deepEqual(byCity.players.map((p) => p.username), ['ayse_35']);
+    assert.equal(engine.getPlayers({ limit: 1 }).players.length, 1);
+    engine.destroy();
+  });
+
+  it('GET /api/players and /admin are served', async () => {
+    const instance = createAppServer();
+    await new Promise((resolve) => instance.server.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${instance.server.address().port}`;
+    try {
+      await fetch(`${base}/api/simulate/comment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'test_izm', text: 'İzmir' })
+      });
+      const res = await fetch(`${base}/api/players?search=test_&limit=5`);
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.ok, true);
+      assert.equal(body.total, 1);
+      assert.equal(body.players[0].cityName, 'İzmir');
+
+      const admin = await fetch(`${base}/admin`);
+      assert.equal(admin.status, 200);
+      assert.match(await admin.text(), /Admin/);
+    } finally {
+      await instance.close();
+    }
+  });
+});

@@ -59,15 +59,19 @@ sehirler-yarisiyor/
 │   └── game-engine.test.js       # node --test unit + REST + WebSocket integration tests
 └── public/
     ├── index.html                # Semantic HTML5 shell & DOM contract
+    ├── admin.html                # Admin / Test Panel served at GET /admin
     ├── css/
     │   ├── tokens.css            # Anatolian Cartographic Broadcast design tokens
     │   ├── layout.css            # 16:9 Studio, 9:16 TikTok Broadcast, OBS transparent/chroma
     │   ├── components.css        # Leaderboards, ticker, gift legend, streamer drawer
+    │   ├── admin.css             # Standalone Admin / Test Panel styles
     │   └── map-animations.css    # SVG choropleth, house pop-ins, crowns, takeover banner
     └── js/
         ├── data/
         │   └── turkey-map-paths.js # 81-province SVG paths + centroids (viewBox 0 0 1007.478 527.323)
         ├── ws-client.js          # Auto-reconnecting WS client + offline fallback
+        ├── admin-token.js        # captureAdminToken(): ?admin= → localStorage.sy_admin_token (shared by app.js / admin.js)
+        ├── admin.js              # Admin / Test Panel: act as a viewer, scenarios, preview, event log
         ├── map-renderer.js       # SVG map rendering, badges, crowns, +Ev bursts
         ├── hud-controller.js     # Leaderboards, feed, ticker, timer, champion overlay, takeover banners
         ├── sound-fx.js           # Web Audio synthesized build / sabotage / shield / takeover cues
@@ -84,6 +88,7 @@ sehirler-yarisiyor/
 | Method | Endpoint | Body | Response |
 | --- | --- | --- | --- |
 | `GET` | `/api/health` | — | `{ ok, mode, tiktokConnected, username, simulationEnabled, simulationSpeed, uptimeMs, persistence, version }` (`persistence`: `{ enabled, lastSavedAt?, error?, restored? }`) |
+| `GET` | `/api/players` | `?limit=1..1000&search=` | `{ ok, total, players: [{ userId, username, nickname, cityCode, cityName, joinedAt }] }` (newest first; `search` matches username, nickname or city name, `tr-TR` case-insensitive) |
 | `GET` | `/api/state` | — | Full snapshot (`round`, `leaderCode`, `cities`, `topCities`, `topBuilders`, `recentEvents`, `stats`, `giftCatalog`, `cityLevels`, `tiktok`, `simulation`) |
 | `POST` | `/api/tiktok/connect` | `{ username }` | `{ ok: true, tiktok }` or `400`/`502` `{ ok: false, error, tiktok? }` |
 | `POST` | `/api/tiktok/disconnect` | — | `{ ok: true, tiktok }` |
@@ -93,6 +98,11 @@ sehirler-yarisiyor/
 | `POST` | `/api/simulate/bot` | `{ enabled?, speed? }` | `{ ok: true, simulation }` (`speed`: `slow` \| `normal` \| `fast` \| `chaos`) |
 | `POST` | `/api/game/timer` | `{ durationSec?, running?, finishNow? }` | `{ ok: true, timer, result }` |
 | `POST` | `/api/game/reset` | — | `{ ok: true, state }` (viewers keep their chosen city across rounds) |
+
+### 4.1.0 Admin / Test Panel (`GET /admin`)
+- Static page `public/admin.html` (+ `css/admin.css`, `js/admin.js`). It only uses the public REST endpoints above through `GameWSClient`, so the control guard applies unchanged; never add a privileged endpoint just for the panel.
+- Scenarios create viewers whose names start with `test_`. Build gifts never send `cityCode` (as on TikTok, the gift goes to the sender's team); sabotage sends `cityCode` only when a target is chosen explicitly (default: automatic = live behaviour).
+- Event values are rendered escaped (`esc()`) or via `textContent`; keep it that way, usernames come from TikTok.
 
 ### 4.1.1 Control Access (`server/security.js`)
 Every non-GET `/api` request passes `createControlGuard()` **before** body parsing:

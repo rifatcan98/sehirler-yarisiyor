@@ -195,6 +195,16 @@ export function createAppServer(options = {}) {
     res.json(getFullState());
   });
 
+  app.get('/api/players', (req, res) => {
+    const { limit, search } = req.query || {};
+    res.json({ ok: true, ...engine.getPlayers({ limit, search: typeof search === 'string' ? search : '' }) });
+  });
+
+  // Admin / test panel (public/admin.html) at a short address.
+  app.get('/admin', (_req, res) => {
+    res.sendFile(path.join(PUBLIC_DIR, 'admin.html'));
+  });
+
   app.post('/api/tiktok/connect', async (req, res) => {
     const username = String(req.body?.username || '').trim();
     if (!username) {
@@ -404,6 +414,7 @@ if (isMainModule) {
     console.log(`  ▶  TikTok (9:16):   http://localhost:${actualPort}/?layout=9x16`);
     console.log(`  ▶  OBS Overlay:     http://localhost:${actualPort}/?layout=9x16&obs=1&bg=transparent`);
     console.log(`  ▶  Demo Bot Modu:   http://localhost:${actualPort}/?demo=1`);
+    console.log(`  ▶  Admin / Test:    http://localhost:${actualPort}/admin`);
     if (instance.store) {
       console.log(
         instance.restored
