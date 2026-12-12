@@ -5,6 +5,38 @@ import {
   ControlEvent
 } from 'tiktok-live-connector';
 
+const nonEmpty = (...values) => {
+  for (const value of values) {
+    if (value !== undefined && value !== null && String(value) !== '' && String(value) !== '0') return String(value);
+  }
+  return null;
+};
+
+/**
+ * Reads the sender of a TikTok message in every shape the connector has used:
+ * - tiktok-live-connector 2.6+ (raw `tiktok-live-proto/v3`): `user.displayId`
+ *   (handle), `user.idStr` / `user.id`, `user.avatarThumb.urlList`;
+ * - older 2.x (proto v2): `user.uniqueId`, `user.userId`,
+ *   `user.profilePicture.urls`;
+ * - legacy / flat (`WebcastPushConnection`): `uniqueId`, `userId`,
+ *   `profilePictureUrl` on the message itself.
+ * Returns `{ userId, username, nickname, avatarUrl }`; `username` is null
+ * when the message carries no sender.
+ */
+export function extractTikTokUser(data) {
+  const user = data?.user || {};
+  const username = nonEmpty(user.displayId, user.uniqueId, data?.uniqueId);
+  const userId = nonEmpty(user.idStr, user.id, user.userId, data?.userId) || username;
+  const nickname = nonEmpty(user.nickname, data?.nickname) || username;
+  const avatarUrl =
+    user.avatarThumb?.urlList?.[0] ||
+    user.avatarMedium?.urlList?.[0] ||
+    user.profilePicture?.urls?.[0] ||
+    data?.profilePictureUrl ||
+    null;
+  return { userId, username, nickname, avatarUrl };
+}
+
 /**
  * Clean wrapper around tiktok-live-connector v2.x with:
  * - Graceful connect/disconnect and error status reporting
@@ -28,6 +60,16 @@ export class TikTokBridge extends EventEmitter {
     /** @type {Map<string, { lastRepeatCount: number, updatedAt: number }>} */
     this.streakTracker = new Map();
     this.streakTtlMs = options.streakTtlMs ?? 60_000;
+    // Prints the first comment / gift / like of a connection to the server
+    // window, so the streamer can see that TikTok events really arrive.
+    this.logger = options.logger === undefined ? console : options.logger;
+    this._seenEventTypes = new Set();
+  }
+
+  _logFirst(type, text) {
+    if (!this.logger || this._seenEventTypes.has(type)) return;
+    this._seenEventTypes.add(type);
+    this.logger.log(`  ✅ TikTok'tan ilk ${text}`);
   }
 
   getStatus() {
@@ -52,41 +94,31 @@ export class TikTokBridge extends EventEmitter {
   }
 
   /**
-   * Normalizes a TikTok chat event payload from v2.x (nested user) or v1.x (flat) formats.
+   * Normalizes a TikTok chat event payload. The text is `content` in
+   * tiktok-live-connector 2.6+ (proto v3) and `comment` in older versions.
    */
   extractChatPayload(data) {
     if (!data) return null;
-    const user = data.user || {};
-    const username = user.uniqueId || data.uniqueId || 'izleyici';
-    const userId = String(user.userId || data.userId || username);
-    const nickname = user.nickname || data.nickname || username;
-    const avatarUrl =
-      user.profilePicture?.urls?.[0] ||
-      data.profilePictureUrl ||
-      null;
-    const text = typeof data.comment === 'string' ? data.comment : '';
-    return { userId, username, nickname, avatarUrl, text };
+    const { userId, username, nickname, avatarUrl } = extractTikTokUser(data);
+    const rawText = typeof data.content === 'string' && data.content ? data.content : data.comment;
+    const text = typeof rawText === 'string' ? rawText : '';
+    const name = username || 'izleyici';
+    return { userId: userId || name, username: name, nickname: nickname || name, avatarUrl, text };
   }
 
   /**
    * Normalizes like / follow / share payloads (`WebcastLikeMessage`,
-   * `WebcastSocialMessage`). Likes arrive in batches: `likeCount` is the
-   * number of likes in this batch, never the room total.
+   * `WebcastSocialMessage`). Likes arrive in batches: the batch size is
+   * `count` (proto v3) or `likeCount` (older), never the room total
+   * (`total` / `totalLikeCount`).
    */
   extractSocialPayload(type, data) {
     if (!data) return null;
-    const user = data.user || {};
-    const username = user.uniqueId || data.uniqueId || null;
+    const { userId, username, nickname, avatarUrl } = extractTikTokUser(data);
     if (!username) return null;
-    const userId = String(user.userId || data.userId || username);
-    const nickname = user.nickname || data.nickname || username;
-    const avatarUrl =
-      user.profilePicture?.urls?.[0] ||
-      data.profilePictureUrl ||
-      null;
     let count = 1;
     if (type === 'like') {
-      count = Math.max(0, Math.round(Number(data.likeCount ?? 1) || 0));
+      count = Math.max(0, Math.round(Number(data.likeCount ?? data.count ?? 1) || 0));
       if (count <= 0) return null;
     }
     return { type, userId, username, nickname, avatarUrl, count };
@@ -102,23 +134,38 @@ export class TikTokBridge extends EventEmitter {
     const now = Date.now();
     this._pruneStaleStreaks(now);
 
-    const user = data.user || {};
-    const giftDetails = data.giftDetails || data.extendedGiftInfo || {};
+    // proto v3 nests the gift in `gift`; older versions used `giftDetails`;
+    // `extendedGiftInfo` is the room gift list entry (enableExtendedGiftInfo).
+    const sender = extractTikTokUser(data);
+    const username = sender.username || 'izleyici';
+    const userId = sender.userId || username;
+    const nickname = sender.nickname || username;
+    const avatarUrl = sender.avatarUrl;
+    const details = data.gift && typeof data.gift === 'object' ? data.gift : {};
+    const legacyDetails = data.giftDetails || {};
+    const extended = data.extendedGiftInfo || {};
+    const firstNumber = (...values) => {
+      for (const value of values) {
+        const n = Number(value);
+        if (value !== undefined && value !== null && value !== '' && Number.isFinite(n) && n > 0) return n;
+      }
+      return null;
+    };
 
-    const username = user.uniqueId || data.uniqueId || 'izleyici';
-    const userId = String(user.userId || data.userId || username);
-    const nickname = user.nickname || data.nickname || username;
-    const avatarUrl =
-      user.profilePicture?.urls?.[0] ||
-      data.profilePictureUrl ||
-      null;
-
-    const giftId = data.giftId ?? giftDetails.id ?? null;
-    const giftName = giftDetails.giftName || giftDetails.name || data.giftName || 'TikTok Hediyesi';
-    const diamondCount = Number(
-      giftDetails.diamondCount ?? data.diamondCount ?? 1
-    );
-    const giftType = Number(data.giftType ?? giftDetails.giftType ?? 0);
+    const giftId = nonEmpty(data.giftId, details.id, legacyDetails.id, extended.id);
+    const giftName =
+      nonEmpty(details.name, legacyDetails.giftName, legacyDetails.name, extended.name, data.giftName) ||
+      'TikTok Hediyesi';
+    const diamondCount =
+      firstNumber(
+        details.diamondCount,
+        legacyDetails.diamondCount,
+        extended.diamondCount,
+        extended.diamond_count,
+        data.diamondCount
+      ) ?? 1;
+    const giftType =
+      firstNumber(data.giftType, details.type, legacyDetails.giftType, extended.type, extended.giftType) ?? 0;
     const repeatCount = Math.max(1, Number(data.repeatCount ?? 1));
     const repeatEnd = Boolean(data.repeatEnd);
     const groupId = String(data.groupId ?? 'default');
@@ -182,6 +229,7 @@ export class TikTokBridge extends EventEmitter {
       message: `@${cleanUsername} canlı yayınına bağlanılıyor...`
     });
 
+    this._seenEventTypes.clear();
     const conn = new this.ConnectionClass(cleanUsername, {
       processInitialData: false,
       enableExtendedGiftInfo: true,
@@ -192,6 +240,7 @@ export class TikTokBridge extends EventEmitter {
     conn.on(WebcastEvent.CHAT, (data) => {
       const payload = this.extractChatPayload(data);
       if (payload && payload.text) {
+        this._logFirst('chat', `yorum geldi: @${payload.username}: ${payload.text.slice(0, 60)}`);
         this.emit('comment', payload);
       }
     });
@@ -199,13 +248,17 @@ export class TikTokBridge extends EventEmitter {
     conn.on(WebcastEvent.GIFT, (data) => {
       const payload = this.processGiftPayload(data);
       if (payload) {
+        this._logFirst('gift', `hediye geldi: @${payload.username} → ${payload.giftName} ×${payload.repeatCount}`);
         this.emit('gift', payload);
       }
     });
 
     conn.on(WebcastEvent.LIKE, (data) => {
       const payload = this.extractSocialPayload('like', data);
-      if (payload) this.emit('social', payload);
+      if (payload) {
+        this._logFirst('like', `beğeni geldi: @${payload.username} (${payload.count})`);
+        this.emit('social', payload);
+      }
     });
 
     conn.on(WebcastEvent.FOLLOW, (data) => {
