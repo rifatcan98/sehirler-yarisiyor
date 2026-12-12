@@ -813,11 +813,17 @@ export class TurkeyMapRenderer {
     const parent = this.tooltipEl.offsetParent || this.svgEl.parentElement;
     if (!parent) return;
     const rect = parent.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
+    // getBoundingClientRect() is in screen pixels, but `left`/`top` are in the
+    // element's own CSS pixels, which differ while the 9:16 stage is scaled.
+    const scaleX = parent.offsetWidth > 0 ? rect.width / parent.offsetWidth : 1;
+    const scaleY = parent.offsetHeight > 0 ? rect.height / parent.offsetHeight : 1;
+    const width = parent.offsetWidth || rect.width;
+    const height = parent.offsetHeight || rect.height;
+    const x = (event.clientX - rect.left) / (scaleX || 1);
+    const y = (event.clientY - rect.top) / (scaleY || 1);
 
-    const clampedX = Math.max(12, Math.min(rect.width - 12, x));
-    const clampedY = Math.max(12, Math.min(rect.height - 12, y - 14));
+    const clampedX = Math.max(12, Math.min(width - 12, x));
+    const clampedY = Math.max(12, Math.min(height - 12, y - 14));
 
     this.tooltipEl.style.left = `${clampedX}px`;
     this.tooltipEl.style.top = `${clampedY}px`;
