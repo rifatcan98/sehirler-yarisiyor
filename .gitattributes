@@ -22,3 +22,7 @@
 *.mp3 binary
 *.ogg binary
 *.wav binary
+
+# Windows batch launchers need CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf

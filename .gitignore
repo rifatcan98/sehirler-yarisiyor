@@ -10,3 +10,6 @@ coverage/
 .vscode/
 .idea/
 data/
+
+# cloudflared downloaded by npm run tunnel
+.tools/

@@ -14,9 +14,9 @@ import {
 import { resolveGift } from '../server/gift-catalog.js';
 import { GameEngine, getCityLevel } from '../server/game-engine.js';
 import { TikTokBridge } from '../server/tiktok-bridge.js';
-import { createAppServer } from '../server/index.js';
+import { createAppServer, normalizePublicUrl } from '../server/index.js';
 import { StateStore } from '../server/state-store.js';
-import { checkControlAccess, isLoopbackAddress } from '../server/security.js';
+import { checkControlAccess, isLoopbackAddress, isProxiedRequest } from '../server/security.js';
 
 describe('cities-data: 81 Turkish provinces & tr-TR matching', () => {
   it('contains all 81 provinces with unique plate codes 01..81', () => {
@@ -873,6 +873,63 @@ describe('v1.2 Control panel security', () => {
       assert.equal(instance.engine.round, 2);
     } finally {
       await instance.close();
+    }
+  });
+});
+
+describe('Cloudflare Tunnel (TikTok LIVE Studio)', () => {
+  it('never treats tunneled / proxied requests as the local streamer PC', () => {
+    assert.equal(isProxiedRequest({ host: 'localhost:3000' }), false);
+    assert.equal(isProxiedRequest({ 'cf-connecting-ip': '203.0.113.9' }), true);
+    assert.equal(isProxiedRequest({ 'x-forwarded-for': '203.0.113.9' }), true);
+
+    // cloudflared runs on the streamer PC, so tunnel traffic arrives from 127.0.0.1.
+    const host = 'abc-def.trycloudflare.com';
+    const tunneled = {
+      remoteAddress: '127.0.0.1',
+      headers: { host, origin: `https://${host}`, 'cf-connecting-ip': '203.0.113.9', 'cf-ray': '8f00-IST' }
+    };
+    assert.equal(checkControlAccess(tunneled).status, 403);
+    assert.equal(checkControlAccess({ ...tunneled, adminToken: 'gizli' }).status, 403);
+    assert.equal(
+      checkControlAccess({ ...tunneled, adminToken: 'gizli', headers: { ...tunneled.headers, 'x-admin-token': 'gizli' } })
+        .ok,
+      true
+    );
+    // The real local panel keeps working.
+    assert.equal(checkControlAccess({ remoteAddress: '127.0.0.1', headers: { host: 'localhost:3000' } }).ok, true);
+  });
+
+  it('refuses POST /api/* through the tunnel and exposes publicUrl in health & state', async () => {
+    assert.equal(normalizePublicUrl('https://abc-def.trycloudflare.com/'), 'https://abc-def.trycloudflare.com');
+    assert.equal(normalizePublicUrl('javascript:alert(1)'), null);
+    assert.equal(normalizePublicUrl(''), null);
+    assert.equal(normalizePublicUrl(undefined), null);
+
+    const instance = createAppServer({ publicUrl: 'https://abc-def.trycloudflare.com/' });
+    try {
+      const baseUrl = await listen(instance);
+      const health = await (await fetch(`${baseUrl}/api/health`)).json();
+      assert.equal(health.publicUrl, 'https://abc-def.trycloudflare.com');
+      const state = await (await fetch(`${baseUrl}/api/state`)).json();
+      assert.equal(state.publicUrl, 'https://abc-def.trycloudflare.com');
+
+      const viaTunnel = await postJson(`${baseUrl}/api/game/reset`, {}, { 'CF-Connecting-IP': '203.0.113.9' });
+      assert.equal(viaTunnel.status, 403);
+      assert.equal(instance.engine.round, 1);
+
+      const local = await postJson(`${baseUrl}/api/game/reset`, {});
+      assert.equal(local.status, 200);
+      assert.equal(instance.engine.round, 2);
+    } finally {
+      await instance.close();
+    }
+
+    const plain = createAppServer();
+    try {
+      assert.equal(plain.getFullState().publicUrl, null);
+    } finally {
+      await plain.close();
     }
   });
 });

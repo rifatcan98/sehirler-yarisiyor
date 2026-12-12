@@ -95,6 +95,7 @@ function bootstrap() {
           streamerPanel?.syncSimulation(data?.simulation);
           streamerPanel?.syncTikTok(data?.tiktok);
           streamerPanel?.syncTimer?.(data?.timer);
+          streamerPanel?.setPublicUrl?.(data?.publicUrl);
           break;
 
         case "player:join":

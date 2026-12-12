@@ -106,6 +106,7 @@ Panel, yayıncı paneliyle aynı korumayı kullanır: işlemler yalnızca oyunun
 | `STATE_FILE` | `data/state.json` | Kayıt dosyasının yolu. |
 | `ADMIN_TOKEN` | — | Ayarlanırsa paneli **başka bir cihazdan** (ör. tablet) kullanabilirsiniz. |
 | `HOST` | `0.0.0.0` | Sadece bu bilgisayardan erişim için `127.0.0.1`. |
+| `PUBLIC_URL` | — | Tünelin herkese açık adresi; `npm run tunnel` kendisi ayarlar. Yayıncı Paneli'nde TikTok LIVE Studio linki olarak gösterilir. |
 
 Tamamen yeni bir yayına sıfırdan başlamak için panelden **Yeni Tur / Sıfırla** yapın veya sunucu kapalıyken `data/state.json` dosyasını silin.
 
@@ -167,6 +168,76 @@ Eğer `git pull` yaptığınızda güncellemeler gelmiyorsa:
 
 ---
 
+## TikTok LIVE Studio Kurulumu (Cloudflare Tüneli)
+
+TikTok LIVE Studio'nun **Link** kaynağı `http://localhost` adreslerini kabul etmez; herkese açık bir `https://` adresi ister. Oyun bunun için ücretsiz **Cloudflare Tunnel** ile birlikte gelir: hesap açmanız ya da `cloudflared`'i elle kurmanız gerekmez, ilk açılışta resmi sürüm GitHub'dan otomatik indirilir (`.tools/cloudflared/`).
+
+### 1. Tüneli başlatın
+
+| Sistem | En kolay yol | Terminalden |
+| --- | --- | --- |
+| **Windows 10/11** | Klasördeki `TikTok-Studio-Baslat.bat` dosyasına çift tıklayın | `npm run tunnel` (PowerShell veya CMD) |
+| **macOS** | Klasördeki `TikTok-Studio-Baslat.command` dosyasına çift tıklayın | `npm run tunnel` (Terminal) |
+
+Bu komut oyun sunucusunu **ve** tüneli birlikte açar (ayrıca `npm start` çalıştırmayın). Birkaç saniye sonra pencerede şuna benzer bir link görürsünüz:
+
+```text
+🌐 TikTok LIVE Studio linkiniz hazır (bunu "Link" kaynağına yapıştırın):
+   https://ornek-kelimeler.trycloudflare.com/?layout=9x16&obs=1
+```
+
+Aynı link, `http://localhost:3000` adresindeki **Yayıncı Paneli**'nde **TikTok LIVE Studio Linki** alanında da görünür (**Kopyala** düğmesi ile).
+
+### 2. TikTok LIVE Studio'ya ekleyin
+
+1. TikTok LIVE Studio'da **Kaynak ekle (+)** → **Link** (bağlantı / web sayfası) seçin.
+2. Penceredeki `https://...trycloudflare.com/?layout=9x16&obs=1` linkini yapıştırın.
+3. Kaynağı dikey sahnenin tamamını kaplayacak şekilde büyütün (`1080 × 1920`); 9:16 görünüm kendini otomatik ölçekler.
+4. Kamerayı oyunun üstünde göstermek isterseniz `&bg=transparent` (şeffaf) ya da `&bg=chroma` (yeşil perde) linklerini kullanın; pencerede üçü de yazılıdır.
+5. TikTok bağlantısını, demo botu ve tur sıfırlamayı her zamanki gibi **bu bilgisayarda** `http://localhost:3000` üzerinden yönetin.
+
+> **Önemli:**
+> - Yayın boyunca tünel penceresini **kapatmayın**; kapatırsanız TikTok Studio'daki görüntü donar. Kapatmak için pencerede `Ctrl + C`.
+> - Ücretsiz hızlı tünelin linki **her açılışta değişir**; yeni yayında TikTok Studio'daki linki güncelleyin (veya aşağıdaki sabit linki kurun).
+> - Tünel linkini bilen biri oyunu yalnızca **izleyebilir**: tur sıfırlama, sahte hediye, TikTok bağlantısı gibi kontrol işlemleri tünel üzerinden reddedilir (`403`). Panelin kendisi yalnızca yayın bilgisayarından (`localhost`) veya `ADMIN_TOKEN` ile çalışır.
+> - OBS kullanıyorsanız tünele gerek yoktur; OBS'te `http://localhost:3000/...` linkleri daha hızlıdır.
+
+### macOS notları
+
+- `.command` dosyası açılmıyorsa ("tanımlanamayan geliştirici"): dosyaya **sağ tıklayın → Aç → Aç**. Bir kez yeterlidir.
+- "İzin reddedildi" hatası alırsanız (ZIP olarak indirdiyseniz) Terminal'de klasörde bir kez çalıştırın: `chmod +x TikTok-Studio-Baslat.command`
+- `cloudflared`'i Homebrew ile kurmayı tercih ederseniz (`brew install cloudflared`) betik onu otomatik kullanır.
+
+### Windows notları
+
+- Windows Güvenlik Duvarı `cloudflared` için izin sorarsa **İzin ver** deyin.
+- `cloudflared`'i winget ile kurmayı tercih ederseniz (`winget install --id Cloudflare.cloudflared`) betik onu otomatik kullanır.
+- Farklı port: PowerShell `$env:PORT=4000; npm run tunnel`, CMD `set PORT=4000&& npm run tunnel`.
+
+### Sabit Link (isteğe bağlı, kendi alan adınızla)
+
+Linkin her yayında aynı kalmasını istiyorsanız, Cloudflare'de yönettiğiniz bir alan adıyla **named tunnel** kurun:
+
+1. Cloudflare panelinde **Zero Trust → Networks → Tunnels → Create a tunnel** (Cloudflared) ile tünel oluşturun ve verilen **token**'ı kopyalayın.
+2. **Public Hostname** ekleyin: ör. `oyun.alanadiniz.com` → Service `HTTP` → `127.0.0.1:3000`.
+3. Tüneli token ve adresle başlatın:
+   - **macOS:** `CLOUDFLARE_TUNNEL_TOKEN=TOKEN PUBLIC_URL=https://oyun.alanadiniz.com npm run tunnel`
+   - **Windows PowerShell:** `$env:CLOUDFLARE_TUNNEL_TOKEN="TOKEN"; $env:PUBLIC_URL="https://oyun.alanadiniz.com"; npm run tunnel`
+
+Token bir şifre gibidir: paylaşmayın, ekran yayınında göstermeyin.
+
+### Sorun giderme
+
+| Belirti | Çözüm |
+| --- | --- |
+| `Cloudflare tüneli 60 saniyede açılamadı` | İnternet bağlantısını kontrol edin; okul/şirket ağları Cloudflare'i engelleyebilir (telefon hotspot'u ile deneyin). `npm run tunnel -- --verbose` ayrıntıyı gösterir. |
+| `~/.cloudflared/config.yml` varken hata | Hızlı tünel bu dosyayla çakışabilir; dosyayı geçici olarak başka klasöre taşıyın. |
+| Link tarayıcıda açılıyor ama TikTok Studio'da boş | Linkin `https://` ile başladığından ve tünel penceresinin açık olduğundan emin olun; kaynağı silip yeniden ekleyin. |
+| `port zaten kullanımda` | Oyun başka pencerede açık. O pencereyi kapatın ya da `npm run tunnel -- --no-server` ile yalnızca tüneli ekleyin (bu durumda Yayıncı Paneli'nde link alanı görünmez, linki tünel penceresinden alın). |
+| `Bağımlılıklar kurulu değil` | Klasörde bir kez `npm install` çalıştırın (başlatıcı dosyalar bunu kendisi yapar). |
+
+---
+
 ## TikTok Live Bağlantısı
 
 1. TikTok hesabınızda canlı yayını başlatın.
@@ -179,9 +250,10 @@ Eğer `git pull` yaptığınızda güncellemeler gelmiyorsa:
 ## Geliştirici Komutları & Mimari
 
 ```bash
-npm start   # Üretim sunucusunu başlatır (node server/index.js)
-npm run dev # Dosya değişikliklerinde otomatik yeniden başlatır (node --watch)
-npm test    # Dahili node --test test paketini çalıştırır
+npm start      # Üretim sunucusunu başlatır (node server/index.js)
+npm run dev    # Dosya değişikliklerinde otomatik yeniden başlatır (node --watch)
+npm run tunnel # Sunucu + Cloudflare tüneli (TikTok LIVE Studio için https linki)
+npm test       # Dahili node --test test paketini çalıştırır
 ```
 
 ### Proje Yapısı
@@ -197,6 +269,10 @@ sehirler-yarisiyor/
 │   ├── state-store.js    # data/state.json otomatik kayıt (atomik yazma)
 │   ├── security.js       # Kontrol paneli erişim koruması (yerel / ADMIN_TOKEN / CSRF)
 │   └── simulator.js      # Türkçe demo botu ve hız profilleri
+├── scripts/
+│   └── tunnel.js         # npm run tunnel: cloudflared indir/başlat, TikTok LIVE Studio linki
+├── TikTok-Studio-Baslat.bat      # Windows: çift tıkla tünel + sunucu
+├── TikTok-Studio-Baslat.command  # macOS: çift tıkla tünel + sunucu
 ├── public/
 │   ├── index.html        # Semantik HTML5 kabuğu ve 81 il SVG harita konteyneri
 │   ├── admin.html        # Admin / Test Paneli (/admin)

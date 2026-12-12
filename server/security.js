@@ -7,6 +7,16 @@ export function isLoopbackAddress(address) {
   return LOOPBACK_ADDRESSES.has(address) || address.startsWith('127.') || address.startsWith('::ffff:127.');
 }
 
+// Headers added by reverse proxies and tunnels (Cloudflare Tunnel, ngrok, nginx).
+// A tunnel client runs on the streamer's PC, so its requests arrive from
+// 127.0.0.1 even though they come from the internet.
+const PROXY_HEADERS = ['cf-connecting-ip', 'cf-ray', 'x-forwarded-for', 'x-forwarded-host', 'x-real-ip', 'forwarded'];
+
+/** True when a request was forwarded by a proxy or tunnel (never trust it as local). */
+export function isProxiedRequest(headers = {}) {
+  return PROXY_HEADERS.some((name) => headers[name] !== undefined);
+}
+
 function safeEqual(a, b) {
   const left = Buffer.from(String(a));
   const right = Buffer.from(String(b));
@@ -26,7 +36,9 @@ function readToken(headers) {
  *
  * 1. Cross-site requests are always refused, so a random web page opened on the
  *    streamer's PC can never reset the round or send fake gifts.
- * 2. The streamer's own computer (loopback) is always allowed.
+ * 2. The streamer's own computer (loopback) is allowed, unless the request
+ *    came through a tunnel / reverse proxy (Cloudflare Tunnel for TikTok LIVE
+ *    Studio): those reach the server from 127.0.0.1 but are internet traffic.
  * 3. Other devices on the network need `ADMIN_TOKEN`; read-only pages
  *    (OBS overlay, `/api/state`, WebSocket) stay open to them.
  *
@@ -61,8 +73,17 @@ export function checkControlAccess({ remoteAddress, headers = {}, adminToken = n
     return { ok: false, status: 401, error: 'Yönetici anahtarı (ADMIN_TOKEN) hatalı.' };
   }
 
-  if (allowLoopback && isLoopbackAddress(remoteAddress)) {
+  const proxied = isProxiedRequest(headers);
+  if (allowLoopback && isLoopbackAddress(remoteAddress) && !proxied) {
     return { ok: true };
+  }
+
+  if (proxied && !adminToken) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Tünel (genel internet adresi) üzerinden kontrol kapalı. Paneli yayın bilgisayarında http://localhost adresinden kullanın.'
+    };
   }
 
   return {

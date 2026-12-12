@@ -27,6 +27,8 @@ export class StreamerPanel {
     this.timerDurationSec = 300;
     this.resetArmed = false;
     this.resetArmTimer = null;
+    // Public https address of the Cloudflare Tunnel (npm run tunnel), if any.
+    this.publicUrl = null;
 
     this.el = {
       app: document.getElementById("app"),
@@ -70,6 +72,9 @@ export class StreamerPanel {
       btnSafezoneToggle: document.getElementById("btn-safezone-toggle"),
       inputObsUrl: document.getElementById("input-obs-url"),
       btnCopyObsUrl: document.getElementById("btn-copy-obs-url"),
+      publicUrlGroup: document.getElementById("public-url-group"),
+      inputPublicUrl: document.getElementById("input-public-url"),
+      btnCopyPublicUrl: document.getElementById("btn-copy-public-url"),
       btnGameReset: document.getElementById("btn-game-reset"),
     };
 
@@ -253,25 +258,12 @@ export class StreamerPanel {
       });
     });
 
-    // Copy OBS Browser Source URL
-    this.el.btnCopyObsUrl?.addEventListener("click", async () => {
-      const url = this.el.inputObsUrl?.value || this._buildObsUrl();
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(url);
-        } else if (this.el.inputObsUrl) {
-          this.el.inputObsUrl.select();
-          document.execCommand("copy");
-        }
-        const orig = this.el.btnCopyObsUrl.textContent;
-        this.el.btnCopyObsUrl.textContent = "Kopyalandı!";
-        setTimeout(() => {
-          if (this.el.btnCopyObsUrl) this.el.btnCopyObsUrl.textContent = orig;
-        }, 1600);
-      } catch {
-        // fallback: highlight text for manual copy
-        this.el.inputObsUrl?.select();
-      }
+    // Copy OBS Browser Source URL / TikTok LIVE Studio (tunnel) URL
+    this.el.btnCopyObsUrl?.addEventListener("click", () => {
+      this._copyField(this.el.inputObsUrl, this.el.btnCopyObsUrl, this._buildObsUrl());
+    });
+    this.el.btnCopyPublicUrl?.addEventListener("click", () => {
+      this._copyField(this.el.inputPublicUrl, this.el.btnCopyPublicUrl, this._buildObsUrl(this.publicUrl, "9x16"));
     });
 
     // Round Timer duration, start/pause, and finish controls
@@ -401,15 +393,55 @@ export class StreamerPanel {
     if (this.el.inputObsUrl) {
       this.el.inputObsUrl.value = this._buildObsUrl();
     }
+    this._syncPublicUrlField();
 
     this.onConfigChange(this.config);
   }
 
-  _buildObsUrl() {
+  /**
+   * TikTok LIVE Studio only accepts public https links, so `npm run tunnel`
+   * passes the Cloudflare Tunnel address to the server (state.publicUrl).
+   */
+  setPublicUrl(publicUrl) {
+    this.publicUrl = typeof publicUrl === "string" && /^https?:\/\//.test(publicUrl) ? publicUrl : null;
+    this._syncPublicUrlField();
+  }
+
+  _syncPublicUrlField() {
+    if (!this.el.publicUrlGroup) return;
+    this.el.publicUrlGroup.hidden = !this.publicUrl;
+    if (this.el.inputPublicUrl) {
+      this.el.inputPublicUrl.value = this.publicUrl ? this._buildObsUrl(this.publicUrl, "9x16") : "";
+    }
+  }
+
+  async _copyField(input, button, fallbackText) {
+    const text = input?.value || fallbackText;
+    if (!text || !button) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else if (input) {
+        input.select();
+        document.execCommand("copy");
+      }
+      const orig = button.textContent;
+      button.textContent = "Kopyalandı!";
+      setTimeout(() => {
+        button.textContent = orig;
+      }, 1600);
+    } catch {
+      // fallback: highlight text for manual copy
+      input?.select();
+    }
+  }
+
+  // TikTok LIVE Studio links are always vertical (9:16).
+  _buildObsUrl(origin, layout) {
     if (typeof window === "undefined") return "";
-    const base = `${window.location.origin}${window.location.pathname}`;
+    const base = `${origin || window.location.origin}${window.location.pathname}`;
     const params = new URLSearchParams();
-    params.set("layout", this.config.layout);
+    params.set("layout", layout || this.config.layout);
     params.set("obs", "1");
     if (this.config.bg !== "sea") {
       params.set("bg", this.config.bg);
