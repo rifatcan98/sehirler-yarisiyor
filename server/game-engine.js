@@ -460,6 +460,35 @@ export class GameEngine extends EventEmitter {
       });
   }
 
+  /**
+   * Viewers and their teams for the admin / test panel, newest first.
+   * `search` matches username, nickname or city name (tr-TR, case-insensitive).
+   */
+  getPlayers({ limit = 200, search = '' } = {}) {
+    const max = Math.max(1, Math.min(1000, Math.round(finiteOr(limit, 200))));
+    const needle = typeof search === 'string' ? search.trim().toLocaleLowerCase('tr-TR') : '';
+    const matches = [];
+    for (const p of this.players.values()) {
+      const cityName = this.cities.get(p.cityCode)?.name || '';
+      if (
+        needle &&
+        ![p.username, p.nickname, cityName].some((v) => String(v || '').toLocaleLowerCase('tr-TR').includes(needle))
+      ) {
+        continue;
+      }
+      matches.push({
+        userId: p.userId,
+        username: p.username,
+        nickname: p.nickname,
+        cityCode: p.cityCode,
+        cityName,
+        joinedAt: p.joinedAt
+      });
+    }
+    matches.sort((a, b) => (b.joinedAt || 0) - (a.joinedAt || 0));
+    return { total: matches.length, players: matches.slice(0, max) };
+  }
+
   getCloseRace(topCities = null) {
     const list = topCities || this.getTopCities(3);
     if (list.length < 2) return null;

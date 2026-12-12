@@ -80,11 +80,23 @@ Sunucu açıldığında tarayıcınızda şu adreslere gidebilirsiniz:
 - **Stüdyo Kontrol Paneli (16:9):** `http://localhost:3000`
 - **TikTok Dikey Görünüm (9:16):** `http://localhost:3000/?layout=9x16`
 - **Demo Bot ile Hızlı Önizleme:** `http://localhost:3000/?demo=1`
+- **Admin / Test Paneli:** `http://localhost:3000/admin`
 
 > Farklı bir port kullanmak için:
 > - **macOS / Linux:** `PORT=4000 npm start`
 > - **Windows PowerShell:** `$env:PORT=4000; npm start`
 > - **Windows CMD (Komut İstemi):** `set PORT=4000 && npm start`
+
+### Admin / Test Paneli (`/admin`)
+
+Oyunu yayına çıkmadan denemek için tarayıcıda `http://localhost:3000/admin` adresini açın (yayıncı panelindeki **Gelişmiş test paneli** bağlantısı da buraya gider). Panel üç sütundan oluşur:
+
+- **Kontroller:** Tur süresi (1/3/5/10 dk, süresiz), başlat/duraklat, **Altın dakikaya atla**, **Turu bitir**, iki tıkla onaylanan **Yeni tur (sıfırla)**; demo bot ve TikTok bağlantısı.
+- **Hazır test senaryoları:** Tek tıkla dört şehirlik başlangıç, kıyasıya yarış, liderlik değişimi, meteorla lideri vurma, kalkan engeli, takım ateşi, altın dakika, kalabalık giriş, beğeni yağmuru ve tur sonu hediye kuyruğu. Senaryolar yalnızca adı `test_` ile başlayan izleyicileri kullanır.
+- **İzleyici olarak test:** Yeni test izleyicisi ekleyin ya da listeden (arama ve "Yalnızca test_" filtresiyle) birini seçin; o izleyici adına yorum yazın, hediye (×1/×5/×10/×50), beğeni, takip ve paylaşım gönderin. Sabotaj hedefi varsayılan olarak **Otomatik**tir (canlı yayındaki gibi en güçlü rakip); belirli bir şehir seçmek yalnızca test içindir. Her işlemden sonra sunucunun ne yaptığı açıklanır: kaç ev eklendi, hangi çarpan uygulandı, meteor kime düştü, kalkana mı çarptı, tur arasında sıraya mı alındı.
+- **Canlı izleme:** Oyunun 9:16 / 16:9 önizlemesi, sıralama (kalkan, takım ateşi, lider) ve filtrelenebilir, duraklatılabilir olay akışı (her satırın ham JSON verisi açılabilir).
+
+Panel, yayıncı paneliyle aynı korumayı kullanır: işlemler yalnızca oyunun çalıştığı bilgisayardan ya da `?admin=ANAHTAR` ile kaydedilmiş bir `ADMIN_TOKEN` ile yapılabilir.
 
 ### Otomatik Kayıt ve Uzaktan Kontrol Ayarları
 
@@ -187,6 +199,7 @@ sehirler-yarisiyor/
 │   └── simulator.js      # Türkçe demo botu ve hız profilleri
 ├── public/
 │   ├── index.html        # Semantik HTML5 kabuğu ve 81 il SVG harita konteyneri
+│   ├── admin.html        # Admin / Test Paneli (/admin)
 │   ├── css/              # tokens.css, layout.css, components.css, map-animations.css
 │   └── js/               # Yerel tarayıcı ES modülleri ve 81 il SVG harita yolları
 └── tests/
