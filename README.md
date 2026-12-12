@@ -137,6 +137,8 @@ Eğer `git pull` yaptığınızda güncellemeler gelmiyorsa:
 | **TikTok Live 9:16 (Yeşil Perde / Chroma)** | `http://localhost:3000/?layout=9x16&obs=1&bg=chroma` | `1080 × 1920` |
 | **Masaüstü Stüdyo 16:9 (Temiz Overlay)** | `http://localhost:3000/?layout=16x9&obs=1&bg=transparent` | `1920 × 1080` |
 
+> 9:16 görünümü kaynağın boyutuna göre otomatik ölçeklenir: `1080 × 1920`, `720 × 1280` veya başka bir dikey boyutta tüm çerçeveyi doldurur; yerleşim ve TikTok güvenli alanları aynı kalır.
+
 4. OBS tarayıcı kaynağı ayarlarında **Özel CSS** alanını temizleyip (varsayılan arka plan şeffaflığı için) **Tamam**'a tıklayın.
 5. Canlı yayın bağlantısını ve oyun sıfırlamayı başka bir tarayıcı sekmesinde açtığınız `http://localhost:3000` adresindeki **Yayıncı Paneli** üzerinden yönetin — değişiklikler OBS ekranına WebSocket ile anında yansır.
 

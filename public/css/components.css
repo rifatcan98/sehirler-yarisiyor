@@ -1370,6 +1370,18 @@ body[data-layout="9x16"] .stat-value,
   padding: 5px 10px;
 }
 
+/* Keep the #1 takeover alert below TikTok's top streamer bar (safe zone). */
+[data-layout="9x16"] .takeover-banner {
+  top: calc(12.5dvh + 54px);
+}
+
+/* Inside the scaled 9:16 stage, fixed overlays are positioned against the
+   853.33 px stage instead of the window. */
+[data-layout="9x16"][data-stage="scaled"] .close-race-banner,
+[data-layout="9x16"][data-stage="scaled"] .takeover-banner {
+  top: calc(853.333px * 0.125 + 54px);
+}
+
 /* Ensure right-sidebar Activity Feed and Gift Legend never crush each other */
 .panel-right .hud-panel--feed {
   flex: 1 1 56%;
