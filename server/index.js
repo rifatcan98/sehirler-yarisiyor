@@ -26,6 +26,8 @@ const SOCIAL_TYPES = new Set(['like', 'follow', 'share']);
  *   (off unless given, so tests never touch disk), or a `StateStore`.
  * - `adminToken`: lets other devices on the network use control endpoints.
  * - `allowLoopbackControl` (default true): the streamer's own PC needs no token.
+ * - `publicUrl`: public https address of a Cloudflare Tunnel (TikTok LIVE
+ *   Studio refuses localhost links); shown in the streamer panel.
  */
 export function createAppServer(options = {}) {
   const startedAt = Date.now();
@@ -33,6 +35,7 @@ export function createAppServer(options = {}) {
   const tiktok = options.tiktok || new TikTokBridge();
   const simulator = options.simulator || new DemoSimulator(engine);
 
+  const publicUrl = normalizePublicUrl(options.publicUrl);
   let store = null;
   let restored = false;
   if (options.persistence instanceof StateStore) {
@@ -64,7 +67,8 @@ export function createAppServer(options = {}) {
   function getFullState() {
     return engine.getSnapshot({
       tiktok: tiktok.getStatus(),
-      simulation: simulator.getStatus()
+      simulation: simulator.getStatus(),
+      publicUrl
     });
   }
 
@@ -187,6 +191,7 @@ export function createAppServer(options = {}) {
       simulationSpeed: sim.speed,
       uptimeMs: Date.now() - startedAt,
       persistence: store ? { ...store.getStatus(), restored } : { enabled: false },
+      publicUrl,
       version: APP_VERSION
     });
   });
@@ -369,9 +374,25 @@ export function createAppServer(options = {}) {
     simulator,
     store,
     restored,
+    publicUrl,
     getFullState,
     close
   };
+}
+
+/**
+ * Accepts only an absolute http(s) origin (e.g. the trycloudflare.com address)
+ * and returns it without a trailing slash, otherwise null.
+ */
+export function normalizePublicUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
 }
 
 // Start server when executed directly via `node server/index.js`
@@ -389,7 +410,8 @@ if (isMainModule) {
   const adminToken = process.env.ADMIN_TOKEN?.trim() || null;
   const instance = createAppServer({
     persistence: persistDisabled ? false : { filePath: stateFile },
-    adminToken
+    adminToken,
+    publicUrl: process.env.PUBLIC_URL
   });
 
   instance.server.on('error', (err) => {
@@ -415,6 +437,9 @@ if (isMainModule) {
     console.log(`  ▶  OBS Overlay:     http://localhost:${actualPort}/?layout=9x16&obs=1&bg=transparent`);
     console.log(`  ▶  Demo Bot Modu:   http://localhost:${actualPort}/?demo=1`);
     console.log(`  ▶  Admin / Test:    http://localhost:${actualPort}/admin`);
+    if (instance.publicUrl) {
+      console.log(`  🌐 TikTok LIVE Studio: ${instance.publicUrl}/?layout=9x16&obs=1`);
+    }
     if (instance.store) {
       console.log(
         instance.restored

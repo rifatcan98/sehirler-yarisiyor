@@ -42,6 +42,8 @@ sehirler-yarisiyor/
 ├── .gitattributes                # Cross-platform LF normalization
 ├── .gitignore                    # Node/OS ignore rules
 ├── package.json                  # Pure ESM, Node >=20, 3 pure-JS deps
+├── TikTok-Studio-Baslat.bat      # Windows double-click launcher → npm run tunnel (CRLF)
+├── TikTok-Studio-Baslat.command  # macOS double-click launcher → npm run tunnel (chmod +x)
 ├── README.md                     # Turkish user, Windows/macOS, and OBS setup guide
 ├── AGENTS.md                     # This file
 ├── ROADMAP.md                    # Phased roadmap (v1.0 -> v2.0)
@@ -55,8 +57,11 @@ sehirler-yarisiyor/
 │   ├── state-store.js            # StateStore: throttled, atomic data/state.json auto-save & restore
 │   ├── security.js               # checkControlAccess / createControlGuard for POST /api/*
 │   └── simulator.js              # DemoSimulator (slow/normal/fast/chaos Turkish viewer bot)
+├── scripts/
+│   └── tunnel.js                 # npm run tunnel: Cloudflare Tunnel for TikTok LIVE Studio (downloads cloudflared)
 ├── tests/
-│   └── game-engine.test.js       # node --test unit + REST + WebSocket integration tests
+│   ├── game-engine.test.js       # node --test unit + REST + WebSocket integration tests
+│   └── tunnel.test.js            # scripts/tunnel.js pure helpers
 └── public/
     ├── index.html                # Semantic HTML5 shell & DOM contract
     ├── admin.html                # Admin / Test Panel served at GET /admin
@@ -87,9 +92,9 @@ sehirler-yarisiyor/
 ### 4.1 REST Endpoints (`server/index.js`)
 | Method | Endpoint | Body | Response |
 | --- | --- | --- | --- |
-| `GET` | `/api/health` | — | `{ ok, mode, tiktokConnected, username, simulationEnabled, simulationSpeed, uptimeMs, persistence, version }` (`persistence`: `{ enabled, lastSavedAt?, error?, restored? }`) |
+| `GET` | `/api/health` | — | `{ ok, mode, tiktokConnected, username, simulationEnabled, simulationSpeed, uptimeMs, persistence, publicUrl, version }` (`persistence`: `{ enabled, lastSavedAt?, error?, restored? }`) |
 | `GET` | `/api/players` | `?limit=1..1000&search=` | `{ ok, total, players: [{ userId, username, nickname, cityCode, cityName, joinedAt }] }` (newest first; `search` matches username, nickname or city name, `tr-TR` case-insensitive) |
-| `GET` | `/api/state` | — | Full snapshot (`round`, `leaderCode`, `cities`, `topCities`, `topBuilders`, `recentEvents`, `stats`, `giftCatalog`, `cityLevels`, `tiktok`, `simulation`) |
+| `GET` | `/api/state` | — | Full snapshot (`round`, `leaderCode`, `cities`, `topCities`, `topBuilders`, `recentEvents`, `stats`, `giftCatalog`, `cityLevels`, `tiktok`, `simulation`, `publicUrl`) |
 | `POST` | `/api/tiktok/connect` | `{ username }` | `{ ok: true, tiktok }` or `400`/`502` `{ ok: false, error, tiktok? }` |
 | `POST` | `/api/tiktok/disconnect` | — | `{ ok: true, tiktok }` |
 | `POST` | `/api/simulate/comment` | `{ username, text }` | `{ ok: true, matched, event? }` |
@@ -108,10 +113,16 @@ sehirler-yarisiyor/
 Every non-GET `/api` request passes `createControlGuard()` **before** body parsing:
 1. Cross-site requests (`Origin` host ≠ `Host`, `Origin: null`, or `Sec-Fetch-Site: cross-site`) → `403`, even with a token (CSRF protection; `/api/game/reset` needs no body, so form posts would otherwise work).
 2. A valid `ADMIN_TOKEN` (`X-Admin-Token` header or `Authorization: Bearer`) → allowed; a wrong token → `401`.
-3. Loopback (`127.0.0.1`, `::1`) → allowed without a token.
+3. Loopback (`127.0.0.1`, `::1`) → allowed without a token, **unless** the request carries proxy/tunnel headers (`cf-connecting-ip`, `cf-ray`, `x-forwarded-for`, `x-forwarded-host`, `x-real-ip`, `forwarded`; see `isProxiedRequest()`). `cloudflared` runs on the streamer PC, so tunnel traffic arrives from `127.0.0.1` but is internet traffic: it needs `ADMIN_TOKEN` like any other remote device.
 4. Anything else → `403`. GET endpoints, static files and the WebSocket stay open (OBS on another PC).
 
 The browser stores `?admin=TOKEN` in `localStorage.sy_admin_token` (then strips it from the URL); `ws-client.js` sends it as `X-Admin-Token`. Never add the token to the copied OBS URL.
+
+### 4.1.2 Cloudflare Tunnel (`npm run tunnel`, `scripts/tunnel.js`)
+- TikTok LIVE Studio's Link source refuses `localhost`; the script opens a Cloudflare quick tunnel (`https://*.trycloudflare.com`, changes every start) or a named tunnel (`CLOUDFLARE_TUNNEL_TOKEN` + `PUBLIC_URL`) to `http://127.0.0.1:PORT` (never `localhost`: it may resolve to `::1` while the server listens on IPv4).
+- `cloudflared` lookup order: `CLOUDFLARED_PATH` → `.tools/cloudflared/` (git-ignored) → `PATH` (winget / Homebrew) → download of the official GitHub release asset, SHA-256 checked when GitHub publishes it; macOS `.tgz` is unpacked in pure Node (no `tar` binary).
+- The tunnel starts first, then the game server is spawned with `PUBLIC_URL`, which `createAppServer({ publicUrl })` exposes as `publicUrl` in `/api/health` and `state:sync`; the streamer panel shows it as the TikTok LIVE Studio link. The tunnel token is passed via the `TUNNEL_TOKEN` environment variable, never on the command line.
+- Pure helpers are exported and covered by `tests/tunnel.test.js`; keep the module side-effect free when imported.
 
 ### 4.2 WebSocket Protocol (`ws://host:port`)
 Every frame is a JSON envelope `{ "type": string, "data": object }`:
