@@ -876,3 +876,52 @@ describe('v1.2 Control panel security', () => {
     }
   });
 });
+
+describe('v1.2.1 Stability: malformed input never crashes the server', () => {
+  it('survives a malformed WebSocket frame and keeps serving other clients', async () => {
+    const instance = createAppServer();
+    await new Promise((resolve) => instance.server.listen(0, '127.0.0.1', resolve));
+    const { port } = instance.server.address();
+    try {
+      const net = await import('node:net');
+      // A client frame without the mandatory mask bit makes `ws` emit 'error'
+      // on the socket; without a listener this used to kill the whole process.
+      await new Promise((resolve) => {
+        const socket = net.connect(port, '127.0.0.1', () => {
+          socket.write(
+            `GET / HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
+              'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n'
+          );
+        });
+        socket.once('data', () => socket.write(Buffer.from([0x81, 0x02, 0x68, 0x69])));
+        socket.on('close', resolve);
+        socket.on('error', resolve);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      const res = await fetch(`http://127.0.0.1:${port}/api/health`);
+      assert.equal(res.status, 200);
+      const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+      const first = await new Promise((resolve, reject) => {
+        ws.once('message', (raw) => resolve(JSON.parse(String(raw))));
+        ws.once('error', reject);
+      });
+      assert.equal(first.type, 'state:sync');
+      ws.close();
+    } finally {
+      await instance.close();
+    }
+  });
+
+  it('ignores social types that are not own reward rules (no NaN houses)', () => {
+    const engine = new GameEngine();
+    engine.handleComment({ userId: 'u1', username: 'ayse', text: 'İzmir' });
+    for (const type of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+      assert.equal(engine.handleSocial({ type, userId: 'u1', username: 'ayse' }), null);
+    }
+    const izmir = engine.cities.get('35');
+    assert.equal(izmir.houses, 0);
+    assert.ok(Number.isFinite(engine.stats.totalHouses));
+    engine.destroy();
+  });
+});

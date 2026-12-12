@@ -506,8 +506,9 @@ export class TurkeyMapRenderer {
     const node = document.createElement("div");
     node.className = `floating-burst floating-burst--${kind}`;
     node.textContent = label;
-    node.style.left = `${(prov.cx / TURKEY_MAP_WIDTH) * 100}%`;
-    node.style.top = `${(prov.cy / TURKEY_MAP_HEIGHT) * 100}%`;
+    const { leftPct, topPct } = this._mapPointToLayerPct(prov.cx, prov.cy);
+    node.style.left = `${leftPct}%`;
+    node.style.top = `${topPct}%`;
 
     const cleanup = () => {
       const idx = this.activeBursts.indexOf(node);
@@ -728,8 +729,7 @@ export class TurkeyMapRenderer {
       if (oldest && oldest.parentNode) oldest.remove();
     }
 
-    const leftPct = (prov.cx / TURKEY_MAP_WIDTH) * 100;
-    const topPct = (prov.cy / TURKEY_MAP_HEIGHT) * 100;
+    const { leftPct, topPct } = this._mapPointToLayerPct(prov.cx, prov.cy);
     // Slight horizontal jitter so rapid combo gifts on the same city don't stack identically
     const jitterX = (Math.random() - 0.5) * 2.8;
 
@@ -754,6 +754,28 @@ export class TurkeyMapRenderer {
     this.burstLayerEl.appendChild(badge);
   }
 
+  /**
+   * Converts SVG map coordinates to percentages of the burst layer. The SVG is
+   * letterboxed (`xMidYMid meet`) inside a wrapper whose aspect ratio differs
+   * from the map's (always in 9:16), so plain cx/width percentages would put
+   * the badge far above or below the province.
+   */
+  _mapPointToLayerPct(cx, cy) {
+    const layer = this.burstLayerEl;
+    const w = layer?.clientWidth || 0;
+    const h = layer?.clientHeight || 0;
+    if (w <= 0 || h <= 0) {
+      return { leftPct: (cx / TURKEY_MAP_WIDTH) * 100, topPct: (cy / TURKEY_MAP_HEIGHT) * 100 };
+    }
+    const scale = Math.min(w / TURKEY_MAP_WIDTH, h / TURKEY_MAP_HEIGHT);
+    const offsetX = (w - TURKEY_MAP_WIDTH * scale) / 2;
+    const offsetY = (h - TURKEY_MAP_HEIGHT * scale) / 2;
+    return {
+      leftPct: ((offsetX + cx * scale) / w) * 100,
+      topPct: ((offsetY + cy * scale) / h) * 100,
+    };
+  }
+
   _handleHover(code, event) {
     this.hoveredCode = code;
     const path = this.pathByCode.get(code);
@@ -770,8 +792,9 @@ export class TurkeyMapRenderer {
     this._updateTooltipContent(code);
     const prov = PROVINCE_BY_CODE.get(code);
     if (prov && this.tooltipEl) {
-      this.tooltipEl.style.left = `${((prov.cx / TURKEY_MAP_WIDTH) * 100).toFixed(1)}%`;
-      this.tooltipEl.style.top = `${((prov.cy / TURKEY_MAP_HEIGHT) * 100).toFixed(1)}%`;
+      const { leftPct, topPct } = this._mapPointToLayerPct(prov.cx, prov.cy);
+      this.tooltipEl.style.left = `${leftPct.toFixed(1)}%`;
+      this.tooltipEl.style.top = `${topPct.toFixed(1)}%`;
       this.tooltipEl.classList.add("is-visible");
     }
   }

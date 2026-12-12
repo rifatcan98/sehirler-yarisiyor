@@ -924,7 +924,11 @@ export class GameEngine extends EventEmitter {
    * (`buildEvent` is null while a city is still collecting likes for its next house).
    */
   handleSocial({ type, userId, username, nickname, avatarUrl = null, count = 1 }) {
-    const rule = this.socialRewards?.[type];
+    // Own keys only: `type` may come from outside ("__proto__", "constructor").
+    const rule =
+      this.socialRewards && typeof type === 'string' && Object.hasOwn(this.socialRewards, type)
+        ? this.socialRewards[type]
+        : null;
     if (!rule || this.isIntermission()) return null;
 
     const cleanUsername = sanitizeUsername(username);

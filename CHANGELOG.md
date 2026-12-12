@@ -5,6 +5,14 @@ All notable changes to **Şehirler Yarışıyor** will be documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Server crash from a single bad WebSocket frame (`server/index.js`):** WebSocket clients had no `error` listener, so one malformed frame (for example a client frame without the mask bit, sent by any device on the same Wi-Fi or a buggy tool) killed the whole Node process in the middle of a broadcast. A faulty client now only loses its own connection; client messages are also capped at 64 KB.
+- **Clear message when the port is already in use (`server/index.js`):** Starting the game twice printed a raw `EADDRINUSE` stack trace; it now explains in Turkish that the game is probably already open and how to pick another port, then exits.
+- **`+Ev` badges far from their province in 9:16 (`public/js/map-renderer.js`):** Floating `+Ev`, sabotage and shield badges (and the keyboard-focus tooltip) were positioned as a percentage of the map wrapper, but the SVG map is letterboxed inside it. In the 9:16 OBS view a gift to İstanbul showed its badge almost 200 px above the city. Positions now follow the map's real drawing area in every layout.
+- **`GameEngine.handleSocial()` hardening (`server/game-engine.js`):** Only own reward rules (`like`, `follow`, `share`) are accepted; a type such as `__proto__` or `constructor` used to turn a city's houses into `NaN`. Not reachable through the REST API or TikTok bridge today, but the engine no longer relies on that.
+
 ## [1.2.0] - 2026-12-11
 
 ### Added

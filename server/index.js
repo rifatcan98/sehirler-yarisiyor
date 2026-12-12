@@ -58,7 +58,8 @@ export function createAppServer(options = {}) {
   app.use(express.static(PUBLIC_DIR));
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server });
+  // Clients only send tiny ping / request:sync frames.
+  const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
 
   function getFullState() {
     return engine.getSnapshot({
@@ -144,7 +145,17 @@ export function createAppServer(options = {}) {
   }
 
   // WebSocket client lifecycle
+  // A misbehaving client (malformed frame, oversized message, dropped
+  // connection) must only lose its own socket, never crash the broadcast.
+  wss.on('error', () => {
+    // Only re-emits HTTP server errors (e.g. EADDRINUSE), reported by the
+    // server's own 'error' handler.
+  });
+
   wss.on('connection', (ws) => {
+    ws.on('error', () => {
+      // ws closes the socket itself after an 'error'; nothing else to do.
+    });
     ws.send(JSON.stringify({ type: 'state:sync', data: getFullState() }));
 
     ws.on('message', (raw) => {
@@ -369,6 +380,19 @@ if (isMainModule) {
   const instance = createAppServer({
     persistence: persistDisabled ? false : { filePath: stateFile },
     adminToken
+  });
+
+  instance.server.on('error', (err) => {
+    if (err?.code === 'EADDRINUSE') {
+      console.error('');
+      console.error(`  ❌ ${port} numaralı port zaten kullanımda.`);
+      console.error('     Oyun büyük ihtimalle başka bir pencerede zaten açık: o pencereyi kapatın');
+      console.error('     ya da farklı bir port kullanın (ör. PowerShell: $env:PORT=4000; npm start).');
+      console.error('');
+    } else {
+      console.error(`  ❌ Sunucu başlatılamadı: ${err?.message || err}`);
+    }
+    instance.close().finally(() => process.exit(1));
   });
 
   instance.server.listen(port, host, () => {
