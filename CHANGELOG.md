@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **9:16 fills the whole OBS frame (`public/js/stage-scaler.js`, `public/css/layout.css`):** The 9:16 TikTok view was capped at 480 px wide, so in the recommended `1080 × 1920` OBS Browser Source it filled only 44% of the frame and text was too small to read on TikTok. The 9:16 layout is now drawn on a fixed 480 × 853 stage and scaled to fit (×2.25 at 1080 × 1920, ×1.5 at 720 × 1280, also in desktop previews), keeping the same composition and safe zones. The takeover, close-race and champion overlays and the streamer drawer scale with it; phones keep the fluid layout.
+- **#1 takeover banner in 9:16 below TikTok's top bar:** It sat at the very top of the frame, under TikTok's streamer bar; it now appears just below the header, inside the safe zone.
+- The 9:16 gift strip and ticker now use the same 10 px side inset as the rest of the layout instead of touching the frame edge.
+
 ### Fixed
+- **`bg=transparent` was opaque in OBS (`public/css/layout.css`, `public/js/streamer-panel.js`):** The `<html>` element kept its navy background, so the "transparent" overlay covered the whole camera scene. `<html>` now follows the transparent / chroma background mode too.
+- **Map tooltip position while the 9:16 stage is scaled (`public/js/map-renderer.js`).**
 - **Server crash from a single bad WebSocket frame (`server/index.js`):** WebSocket clients had no `error` listener, so one malformed frame (for example a client frame without the mask bit, sent by any device on the same Wi-Fi or a buggy tool) killed the whole Node process in the middle of a broadcast. A faulty client now only loses its own connection; client messages are also capped at 64 KB.
 - **Clear message when the port is already in use (`server/index.js`):** Starting the game twice printed a raw `EADDRINUSE` stack trace; it now explains in Turkish that the game is probably already open and how to pick another port, then exits.
 - **`+Ev` badges far from their province in 9:16 (`public/js/map-renderer.js`):** Floating `+Ev`, sabotage and shield badges (and the keyboard-focus tooltip) were positioned as a percentage of the map wrapper, but the SVG map is letterboxed inside it. In the 9:16 OBS view a gift to İstanbul showed its badge almost 200 px above the city. Positions now follow the map's real drawing area in every layout.

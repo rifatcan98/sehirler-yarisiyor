@@ -372,6 +372,9 @@ export class StreamerPanel {
       t.setAttribute("data-obs", this.config.obs ? "1" : "0");
       t.setAttribute("data-safezone", this.config.safezone ? "1" : "0");
     }
+    // <html> paints the page canvas: it must follow the OBS background mode
+    // too, otherwise "transparent" still shows the navy sea in OBS.
+    document.documentElement.setAttribute("data-bg", this.config.bg);
 
     if (this.el.layoutToggleLabel) {
       this.el.layoutToggleLabel.textContent =

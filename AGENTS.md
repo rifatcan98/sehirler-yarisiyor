@@ -29,6 +29,8 @@ This document equips future AI coding agents and human contributors with the exa
 - Avoid heavy `backdrop-filter: blur()` over transparent OBS Browser Source backgrounds (causes dark compositing halos in OBS CEF).
 - Keep SVG animations GPU-composited (`transform`, `opacity`), cap concurrent floating `+Ev` burst particles, and honor `@media (prefers-reduced-motion: reduce)`.
 - Respect TikTok Live `9:16` safe zones (top ~12.5% streamer bar, bottom ~33% chat & gift area).
+- The 9:16 layout is designed on a fixed `480 × 853.33px` stage. When the window fits it at scale ≥ 1, `stage-scaler.js` sets `data-stage="scaled"` and `--stage-scale`, and the stage is scaled with `transform` (fixed overlays then live inside the stage). Inside the scaled stage never use `vw`/`vh`/`dvh`: use stage pixels (e.g. `calc(853.333px * 0.125)` for the top safe zone). Narrower windows keep the fluid layout (`data-stage="fluid"`).
+- OBS background modes (`data-bg`) must also be set on `<html>`, which paints the page canvas; otherwise `bg=transparent` is opaque in OBS.
 
 ---
 
@@ -70,6 +72,7 @@ sehirler-yarisiyor/
         ├── hud-controller.js     # Leaderboards, feed, ticker, timer, champion overlay, takeover banners
         ├── sound-fx.js           # Web Audio synthesized build / sabotage / shield / takeover cues
         ├── streamer-panel.js     # Live @user connect, bot controls, manual sim, OBS URL copy
+        ├── stage-scaler.js       # Scales the 480×853 9:16 stage to fill OBS 1080×1920 / large windows
         └── app.js                # Bootstrap, URL query param parser, module wiring
 ```
 

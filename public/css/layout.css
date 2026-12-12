@@ -28,6 +28,7 @@ body,
 }
 
 /* OBS Transparent Mode */
+html[data-bg="transparent"],
 body[data-bg="transparent"],
 [data-bg="transparent"] .app-shell,
 .app-shell[data-bg="transparent"] {
@@ -36,6 +37,7 @@ body[data-bg="transparent"],
 }
 
 /* OBS Chroma Key Green Mode */
+html[data-bg="chroma"],
 body[data-bg="chroma"],
 [data-bg="chroma"] .app-shell,
 .app-shell[data-bg="chroma"] {
@@ -250,6 +252,33 @@ body[data-layout="9x16"] .app-shell,
   }
 }
 
+/* Scaled 9:16 stage (public/js/stage-scaler.js): when the window can show the
+   480 × 853.33 design at full size or larger (OBS 1080 × 1920, desktop
+   preview), the whole stage is drawn at its design size and scaled up, so it
+   fills the frame with identical composition and safe zones. Overlays with
+   position: fixed live inside the transformed stage and scale with it. */
+body[data-layout="9x16"][data-stage="scaled"] {
+  overflow: hidden;
+}
+
+body[data-layout="9x16"][data-stage="scaled"] .app-shell,
+.app-shell[data-layout="9x16"][data-stage="scaled"] {
+  --stage-h: 853.333px;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 480px;
+  max-width: none;
+  height: var(--stage-h);
+  min-height: 0;
+  max-height: none;
+  margin: 0;
+  padding-top: calc(var(--stage-h) * 0.125 + 6px);
+  padding-bottom: calc(var(--stage-h) * 0.33 + 6px);
+  transform: translate(-50%, -50%) scale(var(--stage-scale, 1));
+  transform-origin: center center;
+}
+
 /* Compact single-row header inside 9:16 safe area */
 body[data-layout="9x16"] .broadcast-header,
 .app-shell[data-layout="9x16"] .broadcast-header {
@@ -325,15 +354,19 @@ body[data-layout="9x16"] .gift-strip-compact,
   justify-content: space-between;
   gap: 4px;
   width: 100%;
+  padding: 0 10px;
   flex-shrink: 0;
 }
 
+/* Same 10px side inset as the header, podium and map. */
 body[data-layout="9x16"] .ticker-bar-compact,
 .app-shell[data-layout="9x16"] .ticker-bar-compact {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
+  width: auto;
+  margin-left: 10px;
+  margin-right: 10px;
   flex-shrink: 0;
 }
 

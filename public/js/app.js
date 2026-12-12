@@ -11,6 +11,7 @@ import { HudController } from "./hud-controller.js";
 import { GameWSClient } from "./ws-client.js";
 import { StreamerPanel } from "./streamer-panel.js";
 import { SoundFX } from "./sound-fx.js";
+import { initStageScaler } from "./stage-scaler.js";
 
 /**
  * `?admin=ANAHTAR` stores the server's ADMIN_TOKEN for this browser (needed
@@ -198,6 +199,10 @@ function bootstrap() {
   });
 
   wsClient.onControlDenied = (message) => streamerPanel?.showNotice(message, true);
+
+  // Scales the 9:16 stage up to fill OBS (1080×1920) and large previews.
+  // Runs after StreamerPanel has applied the initial data-layout.
+  initStageScaler(document.getElementById("app"));
 
   wsClient.start();
 
