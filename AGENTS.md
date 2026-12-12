@@ -30,6 +30,7 @@ This document equips future AI coding agents and human contributors with the exa
 - Keep SVG animations GPU-composited (`transform`, `opacity`), cap concurrent floating `+Ev` burst particles, and honor `@media (prefers-reduced-motion: reduce)`.
 - Respect TikTok Live `9:16` safe zones (top ~12.5% streamer bar, bottom ~33% chat & gift area).
 - The 9:16 layout is designed on a fixed `480 × 853.33px` stage. When the window fits it at scale ≥ 1, `stage-scaler.js` sets `data-stage="scaled"` and `--stage-scale`, and the stage is scaled with `transform` (fixed overlays then live inside the stage). Inside the scaled stage never use `vw`/`vh`/`dvh`: use stage pixels (e.g. `calc(853.333px * 0.125)` for the top safe zone). Narrower windows keep the fluid layout (`data-stage="fluid"`).
+- **Phone broadcast mode (`?phone=1`, `data-phone="1"`):** for TikTok screen-share LIVE from the phone app. It forces `layout=9x16` + `obs=1`, always scales the stage (also below 1) and stretches its height to the phone's aspect via the inline `--stage-h` (`computePhoneStage()`). Scaled-stage CSS must therefore use `var(--stage-h, 853.333px)`, never a hard-coded `853.333px`. `phone-mode.js` shows a start card at `<body>` level (outside the stage), requests fullscreen / screen wake lock on the user's tap and sets `data-phone-live="1"`, after which the stage ignores pointer events.
 - OBS background modes (`data-bg`) must also be set on `<html>`, which paints the page canvas; otherwise `bg=transparent` is opaque in OBS.
 
 ---
@@ -56,15 +57,19 @@ sehirler-yarisiyor/
 │   ├── tiktok-bridge.js          # TikTokBridge wrapping tiktok-live-connector v2 with streak-delta dedup + like/follow/share
 │   ├── state-store.js            # StateStore: throttled, atomic data/state.json auto-save & restore
 │   ├── security.js               # checkControlAccess / createControlGuard for POST /api/*
+│   ├── network.js                # getLanAddresses / buildPhoneUrl (phone links, GET /api/network)
 │   └── simulator.js              # DemoSimulator (slow/normal/fast/chaos Turkish viewer bot)
 ├── scripts/
 │   └── tunnel.js                 # npm run tunnel: Cloudflare Tunnel for TikTok LIVE Studio (downloads cloudflared)
 ├── tests/
 │   ├── game-engine.test.js       # node --test unit + REST + WebSocket integration tests
-│   └── tunnel.test.js            # scripts/tunnel.js pure helpers
+│   ├── tunnel.test.js            # scripts/tunnel.js pure helpers
+│   └── phone-mode.test.js        # phone stage math, QR encoder, LAN links, /api/network, manifest
 └── public/
     ├── index.html                # Semantic HTML5 shell & DOM contract
     ├── admin.html                # Admin / Test Panel served at GET /admin
+    ├── manifest.webmanifest      # "Ana Ekrana Ekle": opens /?phone=1 fullscreen
+    ├── icons/                    # icon.svg + PNG icons (192, 512, apple-touch 180)
     ├── css/
     │   ├── tokens.css            # Anatolian Cartographic Broadcast design tokens
     │   ├── layout.css            # 16:9 Studio, 9:16 TikTok Broadcast, OBS transparent/chroma
@@ -81,7 +86,9 @@ sehirler-yarisiyor/
         ├── hud-controller.js     # Leaderboards, feed, ticker, timer, champion overlay, takeover banners
         ├── sound-fx.js           # Web Audio synthesized build / sabotage / shield / takeover cues
         ├── streamer-panel.js     # Live @user connect, bot controls, manual sim, OBS URL copy
-        ├── stage-scaler.js       # Scales the 480×853 9:16 stage to fill OBS 1080×1920 / large windows
+        ├── stage-scaler.js       # Scales the 480×853 9:16 stage to fill OBS 1080×1920 / large windows / phone mode
+        ├── phone-mode.js         # ?phone=1 start card, fullscreen, screen wake lock
+        ├── qr-code.js            # Dependency-free QR encoder (byte mode, level M, v1–10) for the panel's phone link
         └── app.js                # Bootstrap, URL query param parser, module wiring
 ```
 
@@ -94,6 +101,7 @@ sehirler-yarisiyor/
 | --- | --- | --- | --- |
 | `GET` | `/api/health` | — | `{ ok, mode, tiktokConnected, username, simulationEnabled, simulationSpeed, uptimeMs, persistence, publicUrl, version }` (`persistence`: `{ enabled, lastSavedAt?, error?, restored? }`) |
 | `GET` | `/api/players` | `?limit=1..1000&search=` | `{ ok, total, players: [{ userId, username, nickname, cityCode, cityName, joinedAt }] }` (newest first; `search` matches username, nickname or city name, `tr-TR` case-insensitive) |
+| `GET` | `/api/network` | — | `{ ok, port, lan: [{ name, address, url, phoneUrl }], publicUrl, publicPhoneUrl }`; **only** for loopback requests without proxy headers (else `403`), so private addresses never leak through the tunnel |
 | `GET` | `/api/state` | — | Full snapshot (`round`, `leaderCode`, `cities`, `topCities`, `topBuilders`, `recentEvents`, `stats`, `giftCatalog`, `cityLevels`, `tiktok`, `simulation`, `publicUrl`) |
 | `POST` | `/api/tiktok/connect` | `{ username }` | `{ ok: true, tiktok }` or `400`/`502` `{ ok: false, error, tiktok? }` |
 | `POST` | `/api/tiktok/disconnect` | — | `{ ok: true, tiktok }` |

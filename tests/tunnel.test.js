@@ -78,6 +78,7 @@ describe('scripts/tunnel.js: Cloudflare Tunnel helper', () => {
     const urls = buildBroadcastUrls('https://abc.trycloudflare.com/');
     assert.equal(urls.studioDark, 'https://abc.trycloudflare.com/?layout=9x16&obs=1');
     assert.equal(urls.studioTransparent, 'https://abc.trycloudflare.com/?layout=9x16&obs=1&bg=transparent');
+    assert.equal(urls.phone, 'https://abc.trycloudflare.com/?phone=1');
 
     const quick = readTunnelConfig([], { PORT: '4000' });
     assert.equal(quick.mode, 'quick');

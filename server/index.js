@@ -7,7 +7,8 @@ import { GameEngine } from './game-engine.js';
 import { TikTokBridge } from './tiktok-bridge.js';
 import { DemoSimulator, SIMULATOR_SPEEDS } from './simulator.js';
 import { StateStore } from './state-store.js';
-import { createControlGuard } from './security.js';
+import { createControlGuard, isLoopbackAddress, isProxiedRequest } from './security.js';
+import { buildPhoneUrl, getLanAddresses } from './network.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,6 +29,7 @@ const SOCIAL_TYPES = new Set(['like', 'follow', 'share']);
  * - `allowLoopbackControl` (default true): the streamer's own PC needs no token.
  * - `publicUrl`: public https address of a Cloudflare Tunnel (TikTok LIVE
  *   Studio refuses localhost links); shown in the streamer panel.
+ * - `networkInterfaces`: override of `os.networkInterfaces()` (tests).
  */
 export function createAppServer(options = {}) {
   const startedAt = Date.now();
@@ -203,6 +205,27 @@ export function createAppServer(options = {}) {
   app.get('/api/players', (req, res) => {
     const { limit, search } = req.query || {};
     res.json({ ok: true, ...engine.getPlayers({ limit, search: typeof search === 'string' ? search : '' }) });
+  });
+
+  // Phone links for the streamer panel (QR code). Only answered for the
+  // streamer's own PC: private network addresses are not shared with the
+  // internet (tunnel) or other devices.
+  app.get('/api/network', (req, res) => {
+    if (!isLoopbackAddress(req.socket?.remoteAddress) || isProxiedRequest(req.headers)) {
+      return res.status(403).json({ ok: false, error: 'Yalnızca yayın bilgisayarından görüntülenebilir.' });
+    }
+    const port = req.socket?.localPort;
+    const lan = getLanAddresses(options.networkInterfaces).map(({ name, address }) => {
+      const baseUrl = `http://${address}:${port}`;
+      return { name, address, url: baseUrl, phoneUrl: buildPhoneUrl(baseUrl) };
+    });
+    return res.json({
+      ok: true,
+      port,
+      lan,
+      publicUrl,
+      publicPhoneUrl: publicUrl ? buildPhoneUrl(publicUrl) : null
+    });
   });
 
   // Admin / test panel (public/admin.html) at a short address.
@@ -437,8 +460,12 @@ if (isMainModule) {
     console.log(`  ▶  OBS Overlay:     http://localhost:${actualPort}/?layout=9x16&obs=1&bg=transparent`);
     console.log(`  ▶  Demo Bot Modu:   http://localhost:${actualPort}/?demo=1`);
     console.log(`  ▶  Admin / Test:    http://localhost:${actualPort}/admin`);
+    for (const { address } of getLanAddresses().filter((item) => item.private).slice(0, 2)) {
+      console.log(`  📱 Telefon (aynı Wi-Fi): ${buildPhoneUrl(`http://${address}:${actualPort}`)}`);
+    }
     if (instance.publicUrl) {
       console.log(`  🌐 TikTok LIVE Studio: ${instance.publicUrl}/?layout=9x16&obs=1`);
+      console.log(`  📱 Telefon (internet):  ${buildPhoneUrl(instance.publicUrl)}`);
     }
     if (instance.store) {
       console.log(

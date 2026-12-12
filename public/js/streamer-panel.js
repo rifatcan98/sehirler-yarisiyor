@@ -4,8 +4,11 @@
  * Wires TikTok Live @username connect/disconnect, Demo Bot toggle + speed,
  * Manual Comment & Manual Gift simulation forms, 16:9 / 9:16 layout switch,
  * OBS background mode (sea / transparent / chroma), TikTok Safe Zone guide,
- * OBS Browser Source URL copy helper, Sound toggle, and Round Reset.
+ * OBS Browser Source URL copy helper, phone broadcast link + QR code,
+ * Sound toggle, and Round Reset.
  */
+
+import { encodeQr, qrToSvg } from "./qr-code.js";
 
 export class StreamerPanel {
   constructor({ wsClient, soundFx, initialConfig, onConfigChange } = {}) {
@@ -76,7 +79,19 @@ export class StreamerPanel {
       inputPublicUrl: document.getElementById("input-public-url"),
       btnCopyPublicUrl: document.getElementById("btn-copy-public-url"),
       btnGameReset: document.getElementById("btn-game-reset"),
+
+      phoneModeGroup: document.getElementById("phone-mode-group"),
+      phoneLinkSource: document.getElementById("phone-link-source"),
+      phoneQr: document.getElementById("phone-qr"),
+      inputPhoneUrl: document.getElementById("input-phone-url"),
+      btnCopyPhoneUrl: document.getElementById("btn-copy-phone-url"),
+      phoneLinkHint: document.getElementById("phone-link-hint"),
     };
+
+    // Phone broadcast links from GET /api/network (streamer PC only).
+    this.network = null;
+    this.phoneSource = "lan";
+    this.networkLoading = null;
 
     this._bindEvents();
     this.applyConfig();
@@ -262,6 +277,16 @@ export class StreamerPanel {
     this.el.btnCopyObsUrl?.addEventListener("click", () => {
       this._copyField(this.el.inputObsUrl, this.el.btnCopyObsUrl, this._buildObsUrl());
     });
+    this.el.btnCopyPhoneUrl?.addEventListener("click", () => {
+      this._copyField(this.el.inputPhoneUrl, this.el.btnCopyPhoneUrl, "");
+    });
+    this.el.phoneLinkSource?.querySelectorAll("[data-phone-source]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.phoneSource = btn.getAttribute("data-phone-source") === "public" ? "public" : "lan";
+        this._renderPhoneLink();
+      });
+    });
+
     this.el.btnCopyPublicUrl?.addEventListener("click", () => {
       this._copyField(this.el.inputPublicUrl, this.el.btnCopyPublicUrl, this._buildObsUrl(this.publicUrl, "9x16"));
     });
@@ -339,6 +364,75 @@ export class StreamerPanel {
     this.el.drawer?.classList.toggle("is-open", this.drawerOpen);
     this.el.backdrop?.classList.toggle("is-open", this.drawerOpen);
     this.el.btnDrawerToggle?.setAttribute("aria-expanded", String(this.drawerOpen));
+    if (this.drawerOpen) this.refreshPhoneLinks();
+  }
+
+  /** Loads the phone links (Wi-Fi address and tunnel) for the QR code. */
+  async refreshPhoneLinks() {
+    if (!this.el.phoneModeGroup || this.config.obs) return;
+    if (this.networkLoading) return this.networkLoading;
+    this.networkLoading = (async () => {
+      try {
+        const res = await fetch("/api/network", { headers: { Accept: "application/json" } });
+        this.network = res.ok ? await res.json() : { ok: false, status: res.status };
+      } catch {
+        this.network = { ok: false };
+      } finally {
+        this.networkLoading = null;
+      }
+      this._renderPhoneLink();
+    })();
+    return this.networkLoading;
+  }
+
+  _phoneLinkOptions() {
+    const lan = this.network?.lan?.[0]?.phoneUrl || null;
+    const publicPhoneUrl = this.network?.publicPhoneUrl || (this.publicUrl ? `${this.publicUrl}/?phone=1` : null);
+    return { lan, public: publicPhoneUrl };
+  }
+
+  _renderPhoneLink() {
+    const { phoneQr, inputPhoneUrl, phoneLinkHint, phoneLinkSource } = this.el;
+    if (!this.el.phoneModeGroup) return;
+    const options = this._phoneLinkOptions();
+    const both = Boolean(options.lan && options.public);
+    // this.phoneSource is the streamer's choice; fall back to whichever link exists.
+    const source = options[this.phoneSource] ? this.phoneSource : options.lan ? "lan" : "public";
+    if (phoneLinkSource) {
+      phoneLinkSource.hidden = !both;
+      phoneLinkSource.querySelectorAll("[data-phone-source]").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.getAttribute("data-phone-source") === source);
+      });
+    }
+    const url = options[source] || "";
+
+    if (inputPhoneUrl) inputPhoneUrl.value = url;
+    if (phoneQr) {
+      let svg = "";
+      try {
+        // Built from our own module grid: the URL itself never enters the markup.
+        svg = url ? qrToSvg(encodeQr(url)) : "";
+      } catch {
+        svg = "";
+      }
+      phoneQr.hidden = !svg;
+      phoneQr.innerHTML = svg;
+      phoneQr.firstElementChild?.setAttribute("aria-label", "Telefon yayın linki QR kodu");
+    }
+    if (phoneLinkHint) {
+      if (this.network && this.network.ok === false && this.network.status === 403) {
+        phoneLinkHint.textContent = "Telefon linki yalnızca yayın bilgisayarında (localhost) gösterilir.";
+      } else if (!url) {
+        phoneLinkHint.textContent =
+          "Bilgisayarın Wi-Fi adresi bulunamadı. Bilgisayarı ağa bağlayın ya da npm run tunnel ile internet linki alın.";
+      } else if (source === "public") {
+        phoneLinkHint.textContent =
+          "Telefon kamerasıyla QR kodu okutun. Bu link mobil veriyle de çalışır ama tünel her açıldığında değişir.";
+      } else {
+        phoneLinkHint.textContent =
+          "Telefon kamerasıyla QR kodu okutun (telefon aynı Wi-Fi'da olmalı). Oyun telefon yayın modunda açılır.";
+      }
+    }
   }
 
   setLayout(layout) {
@@ -403,8 +497,11 @@ export class StreamerPanel {
    * passes the Cloudflare Tunnel address to the server (state.publicUrl).
    */
   setPublicUrl(publicUrl) {
-    this.publicUrl = typeof publicUrl === "string" && /^https?:\/\//.test(publicUrl) ? publicUrl : null;
+    const next = typeof publicUrl === "string" && /^https?:\/\//.test(publicUrl) ? publicUrl : null;
+    const changed = next !== this.publicUrl;
+    this.publicUrl = next;
     this._syncPublicUrlField();
+    if (changed) this._renderPhoneLink();
   }
 
   _syncPublicUrlField() {
