@@ -16,6 +16,11 @@
  *   turn auto-lock off.
  * - After the start, taps on the map are ignored (no tooltips or city
  *   selection on stream).
+ * - Landscape by default (`orient`), because TikTok's mobile gaming LIVE
+ *   broadcasts the screen sideways: fullscreen locks to landscape where the
+ *   browser allows it, and a "rotate your phone" prompt (CSS, orientation
+ *   media query) covers the screen while the phone is held upright.
+ *   `?phone=1&orient=portrait` keeps the vertical 9:16 broadcast.
  */
 
 export function isStandaloneDisplay() {
@@ -43,7 +48,7 @@ function isFullscreen() {
   return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
 }
 
-async function enterFullscreen() {
+async function enterFullscreen(orient = "landscape") {
   const root = document.documentElement;
   try {
     if (root.requestFullscreen) {
@@ -51,7 +56,7 @@ async function enterFullscreen() {
     } else if (root.webkitRequestFullscreen) {
       root.webkitRequestFullscreen();
     }
-    await window.screen?.orientation?.lock?.("portrait");
+    await window.screen?.orientation?.lock?.(orient === "portrait" ? "portrait" : "landscape");
   } catch {
     // Refused (no user gesture, unsupported orientation lock): keep going.
   }
@@ -108,7 +113,18 @@ function step(lead, rest) {
   return el("li", {}, [el("strong", { text: lead }), document.createTextNode(` ${rest}`)]);
 }
 
-function buildStartCard({ fullscreenNote, wakeNote, soundEnabled }) {
+function buildRotatePrompt() {
+  return el("div", { className: "phone-rotate", attrs: { id: "phone-rotate", "aria-hidden": "true" } }, [
+    el("div", { className: "phone-rotate__icon", text: "📱" }),
+    el("p", { className: "phone-rotate__title", text: "Telefonu yan çevirin" }),
+    el("p", {
+      className: "phone-rotate__text",
+      text: "TikTok oyun modu yayını yatay gösterir. Otomatik döndürme kapalıysa açın.",
+    }),
+  ]);
+}
+
+function buildStartCard({ fullscreenNote, wakeNote, soundEnabled, orient }) {
   const sound = el("input", { attrs: { type: "checkbox", id: "phone-start-sound" } });
   sound.checked = Boolean(soundEnabled);
   const start = el("button", {
@@ -121,6 +137,9 @@ function buildStartCard({ fullscreenNote, wakeNote, soundEnabled }) {
     el("h2", { className: "phone-start__title", text: "📱 Telefon Yayın Modu", attrs: { id: "phone-start-title" } }),
     el("ol", { className: "phone-start__steps" }, [
       step("Rahatsız Etmeyin", "modunu açın; gelen bildirimler yayında görünür."),
+      ...(orient === "landscape"
+        ? [step("Telefonu yan çevirin:", "yayın yatay (oyun modu) olarak ayarlı; otomatik döndürme açık olmalı.")]
+        : []),
       step("TikTok'ta ekran paylaşımlı LIVE", "başlatın (Mobil Oyun / Ekran paylaşımı), sonra bu sayfaya dönün."),
       step("Yayına Başla'ya", "dokunun. Bu kutu kaybolur, ekranda yalnızca oyun kalır."),
     ]),
@@ -150,7 +169,7 @@ function buildStartCard({ fullscreenNote, wakeNote, soundEnabled }) {
   return { overlay, start, sound };
 }
 
-export function initPhoneMode({ soundFx, onSoundChange } = {}) {
+export function initPhoneMode({ soundFx, onSoundChange, orient = "landscape" } = {}) {
   if (typeof document === "undefined") return null;
 
   const wakeLock = createWakeLock();
@@ -177,7 +196,9 @@ export function initPhoneMode({ soundFx, onSoundChange } = {}) {
     fullscreenNote,
     wakeNote,
     soundEnabled: soundFx?.isEnabled?.(),
+    orient,
   });
+  if (orient === "landscape") document.body.append(buildRotatePrompt());
   document.body.append(overlay);
   start.focus({ preventScroll: true });
 
@@ -190,7 +211,7 @@ export function initPhoneMode({ soundFx, onSoundChange } = {}) {
     live = true;
     document.body.setAttribute("data-phone-live", "1");
     if (fullscreenAvailable && !standalone && !isFullscreen()) {
-      await enterFullscreen();
+      await enterFullscreen(orient);
     }
     await wakeLock.enable();
   });
@@ -199,7 +220,7 @@ export function initPhoneMode({ soundFx, onSoundChange } = {}) {
   document.addEventListener(
     "pointerdown",
     () => {
-      if (live && fullscreenAvailable && !standalone && !isFullscreen()) enterFullscreen();
+      if (live && fullscreenAvailable && !standalone && !isFullscreen()) enterFullscreen(orient);
     },
     { passive: true }
   );

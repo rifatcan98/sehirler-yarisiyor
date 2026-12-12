@@ -279,6 +279,84 @@ body[data-layout="9x16"][data-stage="scaled"] .app-shell,
   transform-origin: center center;
 }
 
+/* Phone landscape (?phone=1, data-orient="landscape"): TikTok's mobile gaming
+   LIVE broadcasts the phone screen sideways. The compact 9:16 pieces are
+   re-arranged on a landscape stage (746.67 × 420 design, stretched to the
+   phone's aspect via --stage-w / --stage-h): big map on the left, top 3 and
+   gift values on the right, header on top and ticker at the bottom. */
+.app-shell[data-layout="9x16"][data-orient="landscape"][data-stage="scaled"] {
+  width: var(--stage-w, 746.667px);
+  height: var(--stage-h, 420px);
+  padding: 8px 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "header header"
+    "main podium"
+    "main gifts"
+    "ticker ticker";
+  column-gap: 8px;
+  row-gap: 6px;
+  border: 0;
+  box-shadow: none;
+}
+
+.app-shell[data-layout="9x16"][data-orient="landscape"] .broadcast-header {
+  grid-area: header;
+  margin: 0;
+}
+
+.app-shell[data-layout="9x16"][data-orient="landscape"] .broadcast-main {
+  grid-area: main;
+  padding: 0;
+}
+
+.app-shell[data-layout="9x16"][data-orient="landscape"] .podium-strip {
+  grid-area: podium;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: min-content;
+  align-content: start;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+}
+
+/* DOM order is #2, #1, #3 (podium); list them #1, #2, #3. */
+.app-shell[data-layout="9x16"][data-orient="landscape"] .podium-card--1 {
+  order: -1;
+}
+
+.app-shell[data-layout="9x16"][data-orient="landscape"] .podium-card {
+  padding: 7px 9px;
+  row-gap: 4px;
+}
+
+.app-shell[data-layout="9x16"][data-orient="landscape"] .podium-city {
+  font-size: 15px;
+}
+
+.app-shell[data-layout="9x16"][data-orient="landscape"] .podium-score {
+  font-size: 13px;
+}
+
+.app-shell[data-layout="9x16"][data-orient="landscape"] .gift-strip-compact {
+  grid-area: gifts;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 8px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  font-size: 13px;
+}
+
+.app-shell[data-layout="9x16"][data-orient="landscape"] .ticker-bar-compact {
+  grid-area: ticker;
+  margin: 0;
+}
+
 /* Compact single-row header inside 9:16 safe area */
 body[data-layout="9x16"] .broadcast-header,
 .app-shell[data-layout="9x16"] .broadcast-header {

@@ -4,7 +4,14 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { computePhoneStage, computeStageScale, STAGE_HEIGHT } from '../public/js/stage-scaler.js';
+import {
+  computeLandscapeStage,
+  computePhoneStage,
+  computeStageScale,
+  LANDSCAPE_STAGE_HEIGHT,
+  LANDSCAPE_STAGE_WIDTH,
+  STAGE_HEIGHT
+} from '../public/js/stage-scaler.js';
 import { chooseQrVersion, encodeQr, qrToSvg } from '../public/js/qr-code.js';
 import { buildPhoneUrl, getLanAddresses } from '../server/network.js';
 import { createAppServer } from '../server/index.js';
@@ -38,6 +45,29 @@ describe('Phone broadcast mode: stage fills the phone screen', () => {
     assert.equal(tablet.scale, computeStageScale(810, 1080));
 
     assert.equal(computePhoneStage(0, 800), null);
+  });
+});
+
+describe('Phone landscape (TikTok mobile gaming LIVE streams sideways)', () => {
+  it('fills a landscape phone screen with the 746.67 × 420 design', () => {
+    // iPhone home-screen app held sideways (844 × 390): full height, stage widened.
+    const iphone = computeLandscapeStage(844, 390);
+    assert.ok(Math.abs(iphone.scale - 390 / LANDSCAPE_STAGE_HEIGHT) < 1e-9);
+    assert.ok(Math.abs(iphone.height - LANDSCAPE_STAGE_HEIGHT) < 1e-9);
+    assert.ok(iphone.width > LANDSCAPE_STAGE_WIDTH);
+    assert.ok(Math.abs(iphone.width * iphone.scale - 844) < 1e-6);
+
+    // Exactly 16:9 keeps the design size.
+    const exact = computeLandscapeStage(1280, 720);
+    assert.ok(Math.abs(exact.width - LANDSCAPE_STAGE_WIDTH) < 1e-6);
+    assert.ok(Math.abs(exact.height - LANDSCAPE_STAGE_HEIGHT) < 1e-6);
+
+    // Tablet sideways (1080 × 810, 4:3): full width, stage taller.
+    const tablet = computeLandscapeStage(1080, 810);
+    assert.ok(Math.abs(tablet.width - LANDSCAPE_STAGE_WIDTH) < 1e-6);
+    assert.ok(tablet.height > LANDSCAPE_STAGE_HEIGHT);
+
+    assert.equal(computeLandscapeStage(800, 0), null);
   });
 });
 
@@ -127,6 +157,7 @@ describe('Phone links: LAN addresses and GET /api/network', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'manifest.webmanifest'), 'utf8'));
     assert.equal(manifest.start_url, '/?phone=1');
     assert.equal(manifest.display, 'fullscreen');
+    assert.equal(manifest.orientation, 'landscape');
     for (const icon of manifest.icons) {
       assert.ok(fs.existsSync(path.join(ROOT, 'public', icon.src)), icon.src);
     }
