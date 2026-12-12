@@ -64,7 +64,8 @@ sehirler-yarisiyor/
 ├── tests/
 │   ├── game-engine.test.js       # node --test unit + REST + WebSocket integration tests
 │   ├── tunnel.test.js            # scripts/tunnel.js pure helpers
-│   └── phone-mode.test.js        # phone stage math, QR encoder, LAN links, /api/network, manifest
+│   ├── phone-mode.test.js        # phone stage math, QR encoder, LAN links, /api/network, manifest
+│   └── tiktok-bridge-v3.test.js  # TikTokBridge with real tiktok-live-proto/v3 messages (chat, likes, gifts → engine)
 └── public/
     ├── index.html                # Semantic HTML5 shell & DOM contract
     ├── admin.html                # Admin / Test Panel served at GET /admin
@@ -166,6 +167,9 @@ Every frame is a JSON envelope `{ "type": string, "data": object }`:
 - Bump `STATE_SCHEMA_VERSION` whenever the saved shape changes incompatibly; `importState()` returns `false` for unknown versions.
 - Restored timers are paused. A state saved during intermission is resumed by starting the next round (queued gifts are replayed).
 - When adding new engine state, add it to both `exportState()` and `importState()` and to the persistence round-trip test.
+
+### 4.3.3 TikTok Message Shapes (`server/tiktok-bridge.js`)
+tiktok-live-connector 2.6+ emits **raw `tiktok-live-proto/v3` messages**: chat text `content`, sender handle `user.displayId`, id `user.idStr`/`user.id`, avatar `user.avatarThumb.urlList[0]`, like batch `count` (room total `total`), gift details in `gift` (`name`, `diamondCount`, `type`) plus `extendedGiftInfo` (room gift list: `name`, `diamond_count`). Older versions used `comment`, `user.uniqueId`, `user.userId`, `likeCount`, `giftDetails`. Always read the sender through `extractTikTokUser()` and keep both shapes working; `tests/tiktok-bridge-v3.test.js` builds messages with the real v3 codecs (`tiktok-live-proto/v3`), so add a case there when the connector changes.
 
 ### 4.4 TikTok Streak Deduplication (`server/tiktok-bridge.js`)
 For streakable TikTok gifts (`giftType === 1`), `TikTokBridge.processGiftPayload()` tracks `lastRepeatCount` per `(userId, giftId, groupId)` and emits only the positive delta (`repeatCount - lastRepeatCount`). When `repeatEnd === true`, the tracker key is deleted. Never bypass this logic when wiring new gift handlers.
