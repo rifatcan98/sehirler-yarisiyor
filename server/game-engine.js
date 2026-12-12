@@ -29,11 +29,13 @@ export const STATE_SCHEMA_VERSION = 1;
 
 /**
  * Free TikTok interactions (likes, follows, shares) reward the viewer's city
- * with a few houses. Gifts stay far more valuable: likes only add a house per
- * `likesPerHouse` likes city-wide, and every viewer is capped per round.
+ * with a few houses. A viewer who joined a city gets `firstLikeHouses` free
+ * house(s) for their first like of the round; after that likes only add a
+ * house per `likesPerHouse` likes city-wide, and every viewer is capped per
+ * round. Gifts stay far more valuable.
  */
 export const DEFAULT_SOCIAL_REWARDS = Object.freeze({
-  like: Object.freeze({ likesPerHouse: 100, maxLikesPerUserPerRound: 2000 }),
+  like: Object.freeze({ firstLikeHouses: 1, likesPerHouse: 100, maxLikesPerUserPerRound: 2000 }),
   follow: Object.freeze({ houses: 1, maxPerUserPerRound: 1 }),
   share: Object.freeze({ houses: 1, maxPerUserPerRound: 3 })
 });
@@ -113,8 +115,159 @@ export class GameEngine extends EventEmitter {
 
     /** @type {Map<string, { userId: string, username: string, nickname: string, avatarUrl: string | null, cityCode: string, joinedAt: number }>} */
     this.players = new Map();
+    // Extra TikTok ids that belong to an existing viewer (id -> player key).
+    this.playerAliases = new Map();
+
+    // Stream-wide audience log for the admin panel (kept across rounds):
+    // everyone who entered, commented, liked or gifted, joined a city or not.
+    /** @type {Map<string, object>} lower-case username -> activity */
+    this.viewers = new Map();
+    this.maxViewers = options.maxViewers ?? 5000;
+    /** Every chat message (also those that matched no city), newest first. */
+    this.recentComments = [];
+    this.maxRecentComments = options.maxRecentComments ?? 300;
+    this.commentSeq = 0;
 
     this._initRoundState();
+  }
+
+  /**
+   * Updates the audience log entry of a viewer (created on first sight).
+   * `patch(entry)` mutates the entry. Returns the entry, or null for an
+   * unnamed sender.
+   */
+  _touchViewer({ userId, username, nickname, avatarUrl }, patch) {
+    const clean = sanitizeUsername(username);
+    if (clean === 'izleyici') return null;
+    const key = clean.toLocaleLowerCase('tr-TR');
+    const now = Date.now();
+    let entry = this.viewers.get(key);
+    if (!entry) {
+      entry = {
+        username: clean,
+        nickname: clean,
+        userId: null,
+        avatarUrl: null,
+        firstSeenAt: now,
+        lastActiveAt: now,
+        enteredAt: null,
+        visits: 0,
+        comments: 0,
+        lastComment: null,
+        lastCommentAt: null,
+        likes: 0,
+        follows: 0,
+        shares: 0,
+        gifts: 0,
+        coins: 0,
+        houses: 0
+      };
+      this.viewers.set(key, entry);
+      if (this.viewers.size > this.maxViewers) this._evictOldestViewer();
+    }
+    if (nickname && String(nickname).trim()) entry.nickname = String(nickname).trim().slice(0, 60);
+    if (userId !== undefined && userId !== null && String(userId).trim()) entry.userId = String(userId).trim();
+    if (typeof avatarUrl === 'string' && /^https:\/\//.test(avatarUrl)) entry.avatarUrl = avatarUrl;
+    entry.lastActiveAt = now;
+    if (patch) patch(entry, now);
+    return entry;
+  }
+
+  _evictOldestViewer() {
+    let oldestKey = null;
+    let oldestAt = Infinity;
+    for (const [key, v] of this.viewers) {
+      if (v.lastActiveAt < oldestAt) {
+        oldestAt = v.lastActiveAt;
+        oldestKey = key;
+      }
+    }
+    if (oldestKey) this.viewers.delete(oldestKey);
+  }
+
+  /**
+   * A viewer entered the LIVE (TikTok member event). Only logged for the admin
+   * panel; joining a city still needs a comment. Emits `viewer:enter`.
+   */
+  handleViewerEnter({ userId, username, nickname, avatarUrl = null } = {}) {
+    const entry = this._touchViewer({ userId, username, nickname, avatarUrl }, (v, now) => {
+      v.enteredAt = now;
+      v.visits += 1;
+    });
+    if (!entry) return null;
+    const event = {
+      username: entry.username,
+      nickname: entry.nickname,
+      avatarUrl: entry.avatarUrl,
+      visits: entry.visits,
+      joinedCity: this._cityOfUsername(entry.username),
+      timestamp: entry.enteredAt
+    };
+    this.emit('viewer:enter', event);
+    return event;
+  }
+
+  _cityOfUsername(username) {
+    const key = this._findPlayerKeyByUsername(String(username || '').toLocaleLowerCase('tr-TR'));
+    const player = key ? this.players.get(key) : null;
+    const city = player ? this.cities.get(player.cityCode) : null;
+    return city ? { code: city.code, name: city.name } : null;
+  }
+
+  /**
+   * The audience log for the admin panel.
+   * filter: all | joined | notJoined | live | test; sort: recent | comments |
+   * likes | gifts | houses | name.
+   */
+  getViewers({ limit = 300, search = '', filter = 'all', sort = 'recent' } = {}) {
+    const max = Math.max(1, Math.min(2000, Math.round(finiteOr(limit, 300))));
+    const needle = typeof search === 'string' ? search.trim().toLocaleLowerCase('tr-TR') : '';
+    const cityByName = new Map();
+    for (const p of this.players.values()) {
+      cityByName.set(String(p.username || '').toLocaleLowerCase('tr-TR'), p.cityCode);
+    }
+    const counts = { all: 0, joined: 0, notJoined: 0, live: 0, test: 0 };
+    const totals = { comments: 0, likes: 0, gifts: 0, coins: 0 };
+    const rows = [];
+    for (const [key, v] of this.viewers) {
+      const cityCode = cityByName.get(key) || null;
+      const city = cityCode ? this.cities.get(cityCode) : null;
+      const isTest = key.startsWith('test_');
+      counts.all += 1;
+      totals.comments += v.comments;
+      totals.likes += v.likes;
+      totals.gifts += v.gifts;
+      totals.coins += v.coins;
+      counts[city ? 'joined' : 'notJoined'] += 1;
+      counts[isTest ? 'test' : 'live'] += 1;
+      if (filter === 'joined' && !city) continue;
+      if (filter === 'notJoined' && city) continue;
+      if (filter === 'live' && isTest) continue;
+      if (filter === 'test' && !isTest) continue;
+      if (
+        needle &&
+        ![v.username, v.nickname, city?.name, v.lastComment].some((x) =>
+          String(x || '').toLocaleLowerCase('tr-TR').includes(needle)
+        )
+      ) {
+        continue;
+      }
+      rows.push({ ...v, isTest, cityCode: city?.code || null, cityName: city?.name || null });
+    }
+    const by = {
+      comments: (a, b) => b.comments - a.comments,
+      likes: (a, b) => b.likes - a.likes,
+      gifts: (a, b) => b.coins - a.coins || b.gifts - a.gifts,
+      houses: (a, b) => b.houses - a.houses,
+      name: (a, b) => a.username.localeCompare(b.username, 'tr')
+    }[sort];
+    rows.sort((a, b) => (by ? by(a, b) : 0) || b.lastActiveAt - a.lastActiveAt);
+    return { total: rows.length, counts, totals, viewers: rows.slice(0, max) };
+  }
+
+  getRecentComments(limit = 100) {
+    const max = Math.max(1, Math.min(this.maxRecentComments, Math.round(finiteOr(limit, 100))));
+    return this.recentComments.slice(0, max);
   }
 
   /**
@@ -211,6 +364,111 @@ export class GameEngine extends EventEmitter {
     this.recentEvents.unshift(entry);
     if (this.recentEvents.length > this.maxRecentEvents) {
       this.recentEvents.length = this.maxRecentEvents;
+    }
+  }
+
+  /**
+   * The key a viewer is stored under. Live TikTok events carry the viewer's
+   * numeric id; the admin panel and old payloads may only know the username.
+   * Without care the same person ends up twice in `players` (a second,
+   * randomly auto-assigned copy). So:
+   * - with an id: an entry stored under the bare username (created without
+   *   an id) is merged into the id;
+   * - with an id we have never seen: if a viewer with the same username is
+   *   already playing, it is the same person (TikTok handles are unique).
+   *   Live TikTok messages do not always carry the same id field for one
+   *   person (e.g. a comment and a gift), which used to create a copy in
+   *   the same city. The new id is remembered as an alias of that viewer;
+   * - without an id: an existing viewer with the same username is reused.
+   */
+  _resolvePlayerKey(userId, username) {
+    const cleanUsername = sanitizeUsername(username);
+    const nameKey = cleanUsername.toLocaleLowerCase('tr-TR');
+    const id = userId === undefined || userId === null ? '' : String(userId).trim();
+    if (id) {
+      const alias = this.playerAliases.get(id);
+      if (alias && this.players.has(alias)) return alias;
+      if (alias) this.playerAliases.delete(id);
+      if (id !== nameKey && cleanUsername !== 'izleyici' && this.players.has(nameKey)) {
+        this._mergePlayerKeys(nameKey, id);
+      }
+      if (!this.players.has(id) && cleanUsername !== 'izleyici') {
+        const sameName = this._findPlayerKeyByUsername(nameKey);
+        if (sameName) {
+          this.playerAliases.set(id, sameName);
+          return sameName;
+        }
+      }
+      return id;
+    }
+    if (this.players.has(nameKey)) return nameKey;
+    if (cleanUsername !== 'izleyici') {
+      const sameName = this._findPlayerKeyByUsername(nameKey);
+      if (sameName) return sameName;
+    }
+    return nameKey;
+  }
+
+  _findPlayerKeyByUsername(nameKey) {
+    if (!nameKey) return null;
+    for (const player of this.players.values()) {
+      if (String(player.username || '').toLocaleLowerCase('tr-TR') === nameKey) return player.userId;
+    }
+    return null;
+  }
+
+  /** Moves everything stored under `fromKey` to `toKey` (merging counters). */
+  _mergePlayerKeys(fromKey, toKey) {
+    if (fromKey === toKey) return;
+    const from = this.players.get(fromKey);
+    if (from) {
+      this.players.delete(fromKey);
+      if (this.players.has(toKey)) {
+        const fromCity = this.cities.get(from.cityCode);
+        if (fromCity) fromCity.playersCount = Math.max(0, fromCity.playersCount - 1);
+      } else {
+        this.players.set(toKey, { ...from, userId: toKey });
+      }
+      this.stats.totalPlayers = this.players.size;
+    }
+
+    const fromBuilder = this.builders.get(fromKey);
+    if (fromBuilder) {
+      this.builders.delete(fromKey);
+      const target = this.builders.get(toKey);
+      if (target) {
+        target.housesBuilt += fromBuilder.housesBuilt || 0;
+        target.coinsSpent += fromBuilder.coinsSpent || 0;
+        target.giftsSent += fromBuilder.giftsSent || 0;
+        target.bestCombo = Math.max(target.bestCombo || 0, fromBuilder.bestCombo || 0);
+        target.lastGiftAt = Math.max(target.lastGiftAt || 0, fromBuilder.lastGiftAt || 0);
+      } else {
+        this.builders.set(toKey, { ...fromBuilder, userId: toKey });
+      }
+    }
+
+    for (const [code, map] of this.cityBuilders.entries()) {
+      const entry = map.get(fromKey);
+      if (entry) {
+        map.delete(fromKey);
+        const target = map.get(toKey);
+        if (target) target.houses += entry.houses || 0;
+        else map.set(toKey, { ...entry, userId: toKey });
+      }
+      const city = this.cities.get(code);
+      if (city?.mayor?.userId === fromKey) {
+        const merged = map.get(toKey);
+        city.mayor = { ...city.mayor, userId: toKey, houses: merged ? merged.houses : city.mayor.houses };
+      }
+    }
+
+    for (const [key, value] of Array.from(this.socialUsage.entries())) {
+      const sep = key.indexOf(':');
+      if (sep < 0 || key.slice(sep + 1) !== fromKey) continue;
+      const type = key.slice(0, sep);
+      this.socialUsage.delete(key);
+      const targetKey = `${type}:${toKey}`;
+      this.socialUsage.set(targetKey, (this.socialUsage.get(targetKey) || 0) + value);
     }
   }
 
@@ -595,10 +853,42 @@ export class GameEngine extends EventEmitter {
    */
   handleComment({ userId, username, nickname, avatarUrl = null, text }) {
     const matchedCity = matchCityFromComment(text);
+    const joinEvent = this._handleCityComment({ userId, username, nickname, avatarUrl, text }, matchedCity);
+    this._logComment({ userId, username, nickname, avatarUrl, text }, matchedCity, joinEvent);
+    return joinEvent;
+  }
+
+  /** Adds a chat message to the audience log and `recentComments`. */
+  _logComment({ userId, username, nickname, avatarUrl, text }, matchedCity, joinEvent) {
+    const message = String(text ?? '').trim().slice(0, 300);
+    if (!message) return;
+    const entry = this._touchViewer({ userId, username, nickname, avatarUrl }, (v, now) => {
+      v.comments += 1;
+      v.lastComment = message;
+      v.lastCommentAt = now;
+    });
+    const comment = {
+      id: ++this.commentSeq,
+      username: entry?.username || sanitizeUsername(username),
+      nickname: entry?.nickname || sanitizeUsername(username),
+      avatarUrl: entry?.avatarUrl || null,
+      text: message,
+      cityCode: matchedCity?.code || null,
+      cityName: matchedCity?.name || null,
+      joinResult: !matchedCity ? 'none' : joinEvent?.unchanged ? 'same' : joinEvent?.switched ? 'switched' : 'joined',
+      isTest: String(entry?.username || '').startsWith('test_'),
+      timestamp: Date.now()
+    };
+    this.recentComments.unshift(comment);
+    if (this.recentComments.length > this.maxRecentComments) this.recentComments.length = this.maxRecentComments;
+    this.emit('chat:message', comment);
+  }
+
+  _handleCityComment({ userId, username, nickname, avatarUrl = null }, matchedCity) {
     if (!matchedCity) return null;
 
     const cleanUsername = sanitizeUsername(username);
-    const resolvedUserId = String(userId || cleanUsername.toLocaleLowerCase('tr-TR'));
+    const resolvedUserId = this._resolvePlayerKey(userId, cleanUsername);
     const displayNick = (nickname && String(nickname).trim()) || cleanUsername;
     const now = Date.now();
 
@@ -678,7 +968,23 @@ export class GameEngine extends EventEmitter {
   /**
    * Handles a TikTok gift (or simulated gift): build, sabotage, or city shield.
    */
-  handleGift({
+  handleGift(payload = {}) {
+    const result = this._processGift(payload);
+    // Queued gifts are logged when they are replayed in the next round.
+    if (result && !result.queued) {
+      const repeat = Math.max(1, Math.min(500, Math.round(Number(payload.repeatCount) || 1)));
+      const gift = resolveGift(payload);
+      const event = result.buildEvent;
+      this._touchViewer(payload, (v) => {
+        v.gifts += repeat;
+        v.coins += Math.max(0, (gift.coins || 0) * repeat);
+        if (event?.type === 'city:build') v.houses += Math.max(0, event.housesAdded || 0);
+      });
+    }
+    return result;
+  }
+
+  _processGift({
     userId,
     username,
     nickname,
@@ -697,7 +1003,7 @@ export class GameEngine extends EventEmitter {
 
     const safeRepeat = Math.max(1, Math.min(500, Math.round(Number(repeatCount) || 1)));
     const cleanUsername = sanitizeUsername(username);
-    const resolvedUserId = String(userId || cleanUsername.toLocaleLowerCase('tr-TR'));
+    const resolvedUserId = this._resolvePlayerKey(userId, cleanUsername);
     const displayNick = (nickname && String(nickname).trim()) || cleanUsername;
     const now = Date.now();
 
@@ -958,10 +1264,19 @@ export class GameEngine extends EventEmitter {
       this.socialRewards && typeof type === 'string' && Object.hasOwn(this.socialRewards, type)
         ? this.socialRewards[type]
         : null;
-    if (!rule || this.isIntermission()) return null;
+    if (!rule) return null;
+
+    // Logged for the admin panel even when it earns nothing (no city yet).
+    const socialUnits = type === 'like' ? Math.max(0, Math.min(10000, Math.round(finiteOr(count, 1)))) : 1;
+    const viewerEntry = this._touchViewer({ userId, username, nickname, avatarUrl }, (v) => {
+      if (type === 'like') v.likes += socialUnits;
+      if (type === 'follow') v.follows += 1;
+      if (type === 'share') v.shares += 1;
+    });
+    if (this.isIntermission()) return null;
 
     const cleanUsername = sanitizeUsername(username);
-    const resolvedUserId = String(userId || cleanUsername.toLocaleLowerCase('tr-TR'));
+    const resolvedUserId = this._resolvePlayerKey(userId, cleanUsername);
     const player = this.players.get(resolvedUserId);
     if (!player) return null;
     const city = this.cities.get(player.cityCode);
@@ -985,6 +1300,8 @@ export class GameEngine extends EventEmitter {
       city.likeProgress += units;
       housesAdded = Math.floor(city.likeProgress / perHouse);
       city.likeProgress %= perHouse;
+      // The viewer's first like of the round builds a free house right away.
+      if (used === 0) housesAdded += Math.max(0, Math.round(finiteOr(rule.firstLikeHouses, 0)));
     } else {
       if (used >= rule.maxPerUserPerRound) return null;
       units = 1;
@@ -999,6 +1316,7 @@ export class GameEngine extends EventEmitter {
       return { accepted: true, housesAdded: 0, buildEvent: null, takeoverEvent: null };
     }
 
+    if (viewerEntry) viewerEntry.houses += housesAdded;
     const previousLevel = city.level;
     city.houses += housesAdded;
     city.lastBuiltAt = now;
@@ -1377,7 +1695,14 @@ export class GameEngine extends EventEmitter {
       socialUsage: Object.fromEntries(this.socialUsage),
       recentEvents: this.recentEvents.slice(),
       stats: { ...this.stats },
-      pendingGifts: this._pendingGifts.slice()
+      pendingGifts: this._pendingGifts.slice(),
+      // Audience log for the admin panel (most recently active first).
+      viewers: Array.from(this.viewers.values())
+        .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+        .slice(0, 2000)
+        .map((v) => ({ ...v })),
+      recentComments: this.recentComments.slice(0, 100),
+      commentSeq: this.commentSeq
     };
   }
 
@@ -1419,6 +1744,7 @@ export class GameEngine extends EventEmitter {
     this.roundRemainingSec = Math.max(0, Math.min(duration, Math.round(finiteOr(data.timer?.remainingSec, duration))));
 
     this.players = new Map();
+    this.playerAliases = new Map();
     for (const p of Array.isArray(data.players) ? data.players : []) {
       if (p && p.userId && CITIES_BY_CODE.has(p.cityCode)) {
         this.players.set(String(p.userId), { ...p, userId: String(p.userId) });
@@ -1462,12 +1788,65 @@ export class GameEngine extends EventEmitter {
       ? data.recentEvents.slice(0, this.maxRecentEvents)
       : [];
     this.currentLeaderCode = this.cities.has(data.currentLeaderCode) ? data.currentLeaderCode : null;
+    // Older saves can hold the same viewer twice: under the TikTok id and the
+    // bare username, or under two different TikTok ids. Keep one entry per
+    // username (a TikTok id over a bare username, then the earliest join).
+    const byName = new Map();
+    for (const player of Array.from(this.players.values())) {
+      const nameKey = String(player.username || '').toLocaleLowerCase('tr-TR');
+      if (!nameKey || nameKey === 'izleyici') continue;
+      if (!byName.has(nameKey)) byName.set(nameKey, []);
+      byName.get(nameKey).push(player);
+    }
+    for (const [nameKey, group] of byName) {
+      if (group.length < 2) continue;
+      group.sort(
+        (a, b) => Number(a.userId === nameKey) - Number(b.userId === nameKey) || (a.joinedAt || 0) - (b.joinedAt || 0)
+      );
+      const keep = group[0].userId;
+      for (const other of group.slice(1)) {
+        this._mergePlayerKeys(other.userId, keep);
+        if (other.userId !== nameKey) this.playerAliases.set(other.userId, keep);
+      }
+    }
+
     this.stats = { ...this.stats, ...(data.stats || {}), totalPlayers: this.players.size };
     this._recalculateActiveCities();
 
     this._pendingGifts = Array.isArray(data.pendingGifts)
       ? data.pendingGifts.slice(0, MAX_PENDING_GIFTS)
       : [];
+
+    // Audience log (optional: saves from older versions have none).
+    this.viewers = new Map();
+    for (const v of Array.isArray(data.viewers) ? data.viewers : []) {
+      const name = typeof v?.username === 'string' ? sanitizeUsername(v.username) : 'izleyici';
+      if (name === 'izleyici') continue;
+      const num = (x) => Math.max(0, finiteOr(x, 0));
+      this.viewers.set(name.toLocaleLowerCase('tr-TR'), {
+        username: name,
+        nickname: typeof v.nickname === 'string' ? v.nickname.slice(0, 60) : name,
+        userId: v.userId ? String(v.userId) : null,
+        avatarUrl: typeof v.avatarUrl === 'string' && /^https:\/\//.test(v.avatarUrl) ? v.avatarUrl : null,
+        firstSeenAt: num(v.firstSeenAt),
+        lastActiveAt: num(v.lastActiveAt),
+        enteredAt: v.enteredAt ? num(v.enteredAt) : null,
+        visits: num(v.visits),
+        comments: num(v.comments),
+        lastComment: typeof v.lastComment === 'string' ? v.lastComment.slice(0, 300) : null,
+        lastCommentAt: v.lastCommentAt ? num(v.lastCommentAt) : null,
+        likes: num(v.likes),
+        follows: num(v.follows),
+        shares: num(v.shares),
+        gifts: num(v.gifts),
+        coins: num(v.coins),
+        houses: num(v.houses)
+      });
+    }
+    this.recentComments = Array.isArray(data.recentComments)
+      ? data.recentComments.filter((c) => c && typeof c.text === 'string').slice(0, this.maxRecentComments)
+      : [];
+    this.commentSeq = Math.max(finiteOr(data.commentSeq, 0), ...this.recentComments.map((c) => finiteOr(c.id, 0)), 0);
 
     // Saved during the champion overlay: start the next round right away
     // (this also replays the queued gifts).

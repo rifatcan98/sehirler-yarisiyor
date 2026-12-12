@@ -18,6 +18,12 @@
       <strong>Şehirler Yarışıyor</strong>
       <span>Admin / Test Paneli</span>
     </div>
+    <nav class="adm-tabs" role="tablist" aria-label="Panel görünümü">
+      <button type="button" class="adm-tab" role="tab" id="tab-control" data-view="control" aria-controls="view-control" aria-selected="true">Kontrol</button>
+      <button type="button" class="adm-tab" role="tab" id="tab-viewers" data-view="viewers" aria-controls="view-viewers" aria-selected="false">
+        İzleyiciler &amp; Yorumlar <span class="adm-tab-badge" id="tab-viewers-badge" hidden></span>
+      </button>
+    </nav>
     <ul class="adm-stats" aria-label="Oyun durumu">
       <li><span>Sunucu</span><b id="st-conn" class="pill pill--wait">Bağlanıyor</b></li>
       <li><span>TikTok</span><b id="st-tiktok" class="pill">Bağlı değil</b></li>
@@ -32,7 +38,7 @@
 
   <div id="adm-denied" class="adm-denied" role="alert" hidden></div>
 
-  <main class="adm-grid">
+  <main class="adm-grid" id="view-control" role="tabpanel" aria-labelledby="tab-control">
     <!-- ===== Column 1: game controls ===== -->
     <section class="adm-col" aria-label="Oyun kontrolleri">
       <article class="card">
@@ -142,7 +148,8 @@
 
         <h3>Ücretsiz etkileşimler</h3>
         <div class="gifts gifts--social">
-          <button type="button" class="gift" data-social="like" data-count="100"><b>Beğeni ×100</b><span>+1 ev (şehir geneli)</span></button>
+          <button type="button" class="gift" data-social="like" data-count="1"><b>Beğeni</b><span>ilk beğeni +1 ev · turda 1 kez</span></button>
+          <button type="button" class="gift" data-social="like" data-count="100"><b>Beğeni ×100</b><span>şehir geneli 100 beğeni = +1 ev</span></button>
           <button type="button" class="gift" data-social="follow"><b>Takip</b><span>+1 ev · turda 1 kez</span></button>
           <button type="button" class="gift" data-social="share"><b>Paylaşım</b><span>+1 ev · turda 3 kez</span></button>
         </div>
@@ -182,6 +189,84 @@
         <ol class="log" id="log" aria-live="off"></ol>
       </article>
     </section>
+  </main>
+
+
+  <!-- ===== Viewers & comments (detailed audience screen) ===== -->
+  <main class="vw" id="view-viewers" role="tabpanel" aria-labelledby="tab-viewers" hidden>
+    <ul class="vw-summary" aria-label="Yayın özeti">
+      <li><span>Yayında görülen</span><b id="sum-all" class="tabular">0</b><small>giren, yorum, beğeni veya hediye</small></li>
+      <li class="is-ok"><span>Şehir seçen</span><b id="sum-joined" class="tabular">0</b><small>oyunda</small></li>
+      <li class="is-warn"><span>Şehir seçmeyen</span><b id="sum-notjoined" class="tabular">0</b><small>şehrini yazmasını isteyin</small></li>
+      <li><span>Yorum</span><b id="sum-comments" class="tabular">0</b><small>bu yayında</small></li>
+      <li><span>Beğeni</span><b id="sum-likes" class="tabular">0</b><small>izleyicilerden</small></li>
+      <li><span>Hediye</span><b id="sum-coins" class="tabular">0</b><small>jeton</small></li>
+    </ul>
+
+    <div class="vw-layout">
+      <article class="card vw-table-card">
+        <div class="card-head">
+          <h2>İzleyiciler</h2>
+          <span class="hint" id="vw-count"></span>
+        </div>
+        <div class="vw-tools">
+          <input id="vw-search" class="input" type="search" placeholder="Ara: kullanıcı, takma ad, şehir, yorum" aria-label="İzleyici ara">
+          <div class="chips" id="vw-filters" role="group" aria-label="İzleyici filtresi">
+            <button type="button" class="chip" data-filter="all" aria-pressed="true">Tümü <i id="cnt-all"></i></button>
+            <button type="button" class="chip" data-filter="joined" aria-pressed="false">Şehir seçenler <i id="cnt-joined"></i></button>
+            <button type="button" class="chip" data-filter="notJoined" aria-pressed="false">Şehirsizler <i id="cnt-notJoined"></i></button>
+            <button type="button" class="chip" data-filter="live" aria-pressed="false">Canlı <i id="cnt-live"></i></button>
+            <button type="button" class="chip" data-filter="test" aria-pressed="false">Test <i id="cnt-test"></i></button>
+          </div>
+          <label class="vw-sort"><span class="hint">Sırala</span>
+            <select id="vw-sort" class="input" aria-label="Sıralama">
+              <option value="recent">Son etkinlik</option>
+              <option value="comments">En çok yorum</option>
+              <option value="likes">En çok beğeni</option>
+              <option value="gifts">En çok hediye</option>
+              <option value="houses">En çok ev</option>
+              <option value="name">Kullanıcı adı</option>
+            </select>
+          </label>
+        </div>
+        <div class="vw-table-wrap">
+          <table class="vw-table">
+            <thead>
+              <tr>
+                <th scope="col">İzleyici</th>
+                <th scope="col">Şehir</th>
+                <th scope="col" class="num">Yorum</th>
+                <th scope="col" class="num">Beğeni</th>
+                <th scope="col" class="num">Hediye</th>
+                <th scope="col" class="num">Ev</th>
+                <th scope="col">Son etkinlik</th>
+                <th scope="col">Son yorum</th>
+              </tr>
+            </thead>
+            <tbody id="vw-rows"></tbody>
+          </table>
+        </div>
+      </article>
+
+      <aside class="vw-side">
+        <article class="card vw-detail" id="vw-detail" aria-live="polite">
+          <p class="hint">Ayrıntılarını görmek için listeden bir izleyici seçin.</p>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h2>Canlı yorumlar</h2>
+            <button type="button" class="btn btn-sm" id="btn-chat-pause" aria-pressed="false">Duraklat</button>
+          </div>
+          <div class="chips" id="chat-filters" role="group" aria-label="Yorum filtresi">
+            <button type="button" class="chip" data-chat="all" aria-pressed="true">Tümü</button>
+            <button type="button" class="chip" data-chat="city" aria-pressed="false">Şehir yazanlar</button>
+            <button type="button" class="chip" data-chat="other" aria-pressed="false">Diğer yorumlar</button>
+          </div>
+          <ol class="chat" id="chat" aria-label="Canlı yorumlar"></ol>
+        </article>
+      </aside>
+    </div>
   </main>
 
   <datalist id="city-list"></datalist>

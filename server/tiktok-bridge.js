@@ -125,6 +125,19 @@ export class TikTokBridge extends EventEmitter {
   }
 
   /**
+   * A viewer entered the LIVE (`WebcastMemberMessage`). Only `action` 1
+   * (joined) counts; subscriptions and other member actions are ignored.
+   */
+  extractMemberPayload(data) {
+    if (!data) return null;
+    const action = Number(data.action ?? data.actionId ?? 1);
+    if (action !== 1) return null;
+    const { userId, username, nickname, avatarUrl } = extractTikTokUser(data);
+    if (!username) return null;
+    return { userId, username, nickname, avatarUrl };
+  }
+
+  /**
    * Normalizes and deduplicates a TikTok gift event payload.
    * For streakable gifts (giftType === 1), returns only the positive delta
    * since the last processed repeatCount, or null if delta <= 0.
@@ -250,6 +263,14 @@ export class TikTokBridge extends EventEmitter {
       if (payload) {
         this._logFirst('gift', `hediye geldi: @${payload.username} → ${payload.giftName} ×${payload.repeatCount}`);
         this.emit('gift', payload);
+      }
+    });
+
+    conn.on(WebcastEvent.MEMBER, (data) => {
+      const payload = this.extractMemberPayload(data);
+      if (payload) {
+        this._logFirst('member', `izleyici girişi: @${payload.username}`);
+        this.emit('member', payload);
       }
     });
 

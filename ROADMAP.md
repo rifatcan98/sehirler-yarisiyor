@@ -26,9 +26,40 @@ This roadmap outlines the completed foundation (`v1.0`) and planned milestones f
 - [x] **Zero-Native Persistence:** Local JSON snapshot auto-save (`data/state.json`, atomic, throttled) so accidental restarts never lose an active broadcast round (`v1.2.0`).
 - [x] **Free Interactions:** TikTok likes, follows and shares reward the viewer's city with capped bonus houses (`v1.2.0`).
 - [x] **Control Panel Security:** Control endpoints restricted to the streamer's PC, optional `ADMIN_TOKEN` for other devices, cross-site (CSRF) requests refused (`v1.2.0`).
+- [x] **Broadcast anywhere:** Cloudflare tunnel for TikTok LIVE Studio, phone / iPad screen-share mode (landscape for TikTok's mobile gaming LIVE) with QR link.
+- [x] **Audience screen:** admin "İzleyiciler & Yorumlar" view with everyone who entered, commented, liked or gifted, and the full live chat.
 - [ ] **Round History & Hall of Fame:** Store winning cities, MVP builders, and total houses across rounds with a dedicated post-round podium summary card.
 - [ ] **Custom Gift Multiplier Presets:** Allow streamers to customize coin-to-house ratios and trigger manual "2x Altın Saat (Happy Hour)" bonus windows (beyond the automatic final-minute `Altın Dakika`) from the Streamer Panel.
 - [ ] **Streamer Config Export/Import:** Save and load OBS overlay preferences and custom gift tables as a single JSON file.
+
+---
+
+## Next — Newcomer Onboarding ("Yeni izleyici karşılama", planned)
+
+Goal: someone who opens the LIVE for the first time understands the game within ~10 seconds and joins a city, without the streamer repeating the rules all the time.
+
+**TikTok rules first.** Everything below happens on the broadcast picture (our own overlay), in the admin panel, or through the streamer's own hands and voice. The game never posts chat messages, DMs or replies on TikTok by itself: TikTok's terms forbid automated accounts and unofficial posting APIs (risk of losing the account), and `tiktok-live-connector` is read-only by design. No fake viewers, no fake gifts.
+
+Data we already have: `viewer:enter` (someone entered the LIVE), `chat:message` (every comment, with or without a city), likes from viewers without a city, and the per-viewer audience log (`GET /api/viewers`).
+
+### Phase A — On-screen guidance (overlay only)
+- [ ] **Welcome toast:** when a viewer enters (`viewer:enter`), a small "Hoş geldin @ali! Şehrini yorumlara yaz 👉" card slides in at the top of the map. Batched and rate-limited (e.g. "Hoş geldiniz @ali, @ece ve 3 kişi daha!", at most one toast per 8 s), never covering the TikTok safe zones; can be turned off in the Streamer Panel.
+- [ ] **Rotating how-to:** the ticker shows a short how-to line every ~30 s on every layout ("1️⃣ Şehrini yaz · 2️⃣ Beğen = +1 ev · 3️⃣ Hediye = ev"); the iPad landscape layout already has a permanent "Nasıl oynanır?" card.
+- [ ] **"Şehrini yaz" call-outs:** viewers who entered or liked but have not picked a city after ~60 s appear in a rotating strip ("@zeynep, @mert: şehrinizi yazın, takımınıza katılın!"), max 3 names at a time, each name at most twice per round.
+- [ ] **Question bubble:** comments that look like a question about the game ("nasıl oynanır", "ne yapıyoruz", "şehir nasıl seçilir", ending with "?") get an on-screen answer bubble addressed to that viewer. Turkish matching through `normalizeTurkishText()`; never quotes arbitrary text beyond the username.
+
+### Phase B — Streamer tools (admin panel)
+- [ ] **Pinned-comment text:** a ready-to-copy rules comment ("📍 Şehrini yorumlara yaz → takımına katıl! ❤️ İlk beğeni +1 ev · 🎁 Hediye = ev") that the streamer posts and pins **manually** in TikTok.
+- [ ] **Newcomer queue:** the "İzleyiciler & Yorumlar" screen highlights viewers without a city and game questions, so the streamer can greet them by name on camera; one click marks them as greeted.
+- [ ] **Settings:** toggles and timings for Phase A (welcome toast, call-outs, question bubble) saved with the game state.
+
+### Phase C — Optional voice (browser text-to-speech)
+- [ ] **Spoken welcome:** the game screen can read a short welcome or a "liderlik değişti" line with the browser's built-in Turkish voice (`speechSynthesis`, no extra service), off by default, rate-limited, and only on the device that streams (phone/iPad screen share or OBS).
+
+### Acceptance
+- Newcomer toast/call-out never covers the map leader, the top-3 cards or TikTok's UI zones in 9:16, phone landscape and iPad layouts.
+- Works with zero, one and hundreds of entries per minute (batching keeps it readable).
+- Unit tests for batching/rate limits and question detection; browser QA in all layouts.
 
 ---
 

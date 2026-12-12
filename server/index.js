@@ -96,6 +96,10 @@ export function createAppServer(options = {}) {
     engine.handleSocial(payload);
   });
 
+  tiktok.on('member', (payload) => {
+    engine.handleViewerEnter(payload);
+  });
+
   tiktok.on('status', (status) => {
     broadcast('tiktok:status', status);
   });
@@ -130,6 +134,15 @@ export function createAppServer(options = {}) {
     broadcast('timer:tick', timerState);
   });
 
+  // Audience log for the admin panel (every chat message, LIVE entries).
+  engine.on('chat:message', (comment) => {
+    broadcast('chat:message', comment);
+  });
+
+  engine.on('viewer:enter', (event) => {
+    broadcast('viewer:enter', event);
+  });
+
   engine.on('round:ended', (summary) => {
     broadcast('round:ended', summary);
   });
@@ -141,7 +154,7 @@ export function createAppServer(options = {}) {
   // Auto-save after every state change (throttled inside StateStore).
   if (store) {
     const markDirty = () => store.scheduleSave(() => engine.exportState());
-    for (const evt of ['player:join', 'city:build', 'city:sabotage', 'city:shield', 'round:ended', 'round:reset']) {
+    for (const evt of ['player:join', 'city:build', 'city:sabotage', 'city:shield', 'round:ended', 'round:reset', 'chat:message', 'viewer:enter']) {
       engine.on(evt, markDirty);
     }
     // Timer ticks only save every 10 seconds of countdown.
@@ -207,6 +220,25 @@ export function createAppServer(options = {}) {
     res.json({ ok: true, ...engine.getPlayers({ limit, search: typeof search === 'string' ? search : '' }) });
   });
 
+  // Audience log for the admin panel: everyone who entered, commented, liked
+  // or gifted (joined a city or not), and every chat message.
+  app.get('/api/viewers', (req, res) => {
+    const { limit, search, filter, sort } = req.query || {};
+    res.json({
+      ok: true,
+      ...engine.getViewers({
+        limit,
+        search: typeof search === 'string' ? search : '',
+        filter: typeof filter === 'string' ? filter : 'all',
+        sort: typeof sort === 'string' ? sort : 'recent'
+      })
+    });
+  });
+
+  app.get('/api/comments', (req, res) => {
+    res.json({ ok: true, comments: engine.getRecentComments(req.query?.limit) });
+  });
+
   // Phone links for the streamer panel (QR code). Only answered for the
   // streamer's own PC: private network addresses are not shared with the
   // internet (tunnel) or other devices.
@@ -260,7 +292,7 @@ export function createAppServer(options = {}) {
   });
 
   app.post('/api/simulate/comment', (req, res) => {
-    const { username = 'demo_izleyici', nickname, text } = req.body || {};
+    const { username = 'demo_izleyici', nickname, text, userId } = req.body || {};
     if (typeof text !== 'string' || !text.trim()) {
       return res.status(400).json({
         ok: false,
@@ -269,6 +301,7 @@ export function createAppServer(options = {}) {
     }
 
     const event = engine.handleComment({
+      userId: optionalUserId(userId),
       username,
       nickname: nickname || username,
       text
@@ -293,10 +326,12 @@ export function createAppServer(options = {}) {
       giftName,
       diamondCount,
       repeatCount = 1,
-      cityCode = null
+      cityCode = null,
+      userId
     } = req.body || {};
 
     const result = engine.handleGift({
+      userId: optionalUserId(userId),
       username,
       nickname: nickname || username,
       giftId,
@@ -321,8 +356,18 @@ export function createAppServer(options = {}) {
     });
   });
 
+  // A viewer enters the LIVE (TikTok member event); only logged for the admin panel.
+  app.post('/api/simulate/enter', (req, res) => {
+    const { username, nickname, userId } = req.body || {};
+    if (typeof username !== 'string' || !username.trim()) {
+      return res.status(400).json({ ok: false, error: 'username alanı gerekli.' });
+    }
+    const event = engine.handleViewerEnter({ userId: optionalUserId(userId), username, nickname: nickname || username });
+    return res.json({ ok: true, event });
+  });
+
   app.post('/api/simulate/social', (req, res) => {
-    const { username = 'demo_izleyici', nickname, type, count = 1 } = req.body || {};
+    const { username = 'demo_izleyici', nickname, type, count = 1, userId } = req.body || {};
     if (!SOCIAL_TYPES.has(type)) {
       return res.status(400).json({
         ok: false,
@@ -330,7 +375,7 @@ export function createAppServer(options = {}) {
       });
     }
 
-    const result = engine.handleSocial({ type, username, nickname: nickname || username, count });
+    const result = engine.handleSocial({ type, userId: optionalUserId(userId), username, nickname: nickname || username, count });
     return res.json({
       ok: true,
       accepted: Boolean(result),
@@ -401,6 +446,13 @@ export function createAppServer(options = {}) {
     getFullState,
     close
   };
+}
+
+/** A viewer id from a request body (the TikTok id the admin panel knows), or undefined. */
+function optionalUserId(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return undefined;
+  const id = String(value).trim().slice(0, 64);
+  return id || undefined;
 }
 
 /**

@@ -8,11 +8,15 @@
  *
  * Every action goes through the same REST endpoints as the Streamer Panel, so
  * the POST guard (loopback or ADMIN_TOKEN) applies unchanged.
+ *
+ * Two views (tabs): "Kontrol" (this file) and "İzleyiciler & Yorumlar"
+ * (js/admin-viewers.js: everyone the stream has seen, live chat).
  */
 
 import { GameWSClient } from "./ws-client.js";
 import { captureAdminToken } from "./admin-token.js";
 import { withDative } from "./hud-controller.js";
+import { initViewersView } from "./admin-viewers.js";
 
 captureAdminToken();
 
@@ -106,6 +110,7 @@ async function getPlayers(params) {
 // ---------------------------------------------------------------------------
 function handleEvent(type, data) {
   if (!data) return;
+  viewersView?.handleEvent(type, data);
   switch (type) {
     case "state:sync":
       applySnapshot(data);
@@ -397,7 +402,7 @@ function describeGift(res) {
 function describeSocial(type, res) {
   const label = { like: "Beğeni", follow: "Takip", share: "Paylaşım" }[type];
   if (!res.accepted) return [`${label} sayılmadı: ${esc(res.message || "önce bir takıma katılmalı ya da tur sınırına ulaşıldı.")}`, "warn"];
-  if (!res.housesAdded) return [`${label} sayıldı; şehir bir sonraki ev için beğeni biriktiriyor (100 beğeni = 1 ev).`, "info"];
+  if (!res.housesAdded) return [`${label} sayıldı; şehir bir sonraki ev için beğeni biriktiriyor (ilk beğeni ödülü bu tur kullanıldı; şehir genelinde 100 beğeni = 1 ev).`, "info"];
   return [`${label} → ${esc(withDative(res.event?.cityName))} +${fmt(res.housesAdded)} ev.`, "ok"];
 }
 
@@ -451,6 +456,25 @@ async function ensureBoard() {
 // One-click scenarios
 // ---------------------------------------------------------------------------
 const SCENARIOS = [
+  {
+    title: "Yeni gelenler",
+    desc: "4 test izleyicisi yayına girer: biri şehir yazar, biri sohbet eder, biri beğenir, biri sessiz kalır. İzleyiciler sekmesinde görün.",
+    async run() {
+      const people = [
+        ["test_yeni_ali", "Ali", "Merhaba! Erzurum"],
+        ["test_yeni_zeynep", "Zeynep", "bu oyun nasıl oynanıyor?"],
+        ["test_yeni_mert", "Mert", null],
+        ["test_yeni_ece", "Ece", null],
+      ];
+      for (const [username, nickname, text] of people) {
+        await client.simulateEnter({ username, nickname });
+        if (text) await client.simulateComment({ username, text });
+        await sleep(120);
+      }
+      await client.simulateSocial({ username: "test_yeni_mert", type: "like", count: 25 });
+      return "4 kişi girdi: 1 şehir seçti, 3 kişi şehirsiz (İzleyiciler & Yorumlar sekmesine bakın).";
+    },
+  },
   {
     title: "Dört şehirlik başlangıç",
     desc: "test_ist, test_ank, test_izm, test_trb katılır; İstanbul +60, Ankara +40, İzmir +30, Trabzon +12 ev.",
@@ -547,7 +571,7 @@ const SCENARIOS = [
   },
   {
     title: "Beğeni yağmuru",
-    desc: "Seçili izleyici (yoksa test_ist) 5 × 100 beğeni gönderir: şehrine +5 ev.",
+    desc: "Seçili izleyici (yoksa test_ist) 5 × 100 beğeni gönderir: ilk beğeni +1 ev, her 100 beğeni +1 ev.",
     async run() {
       const user = actorPlayer() ? S.actor : "test_ist";
       if (!actorPlayer()) await act.join("test_ist", "34");
@@ -619,6 +643,8 @@ previewObserver.observe($("preview"));
 // Event log
 // ---------------------------------------------------------------------------
 const LOG_KINDS = [
+  ["chat", "Yorum"],
+  ["enter", "Giriş"],
   ["join", "Katılım"],
   ["build", "İnşa"],
   ["sabotage", "Sabotaj"],
@@ -634,6 +660,10 @@ function describeEvent(type, d) {
   switch (type) {
     case "player:join":
       return ["join", describeJoin(d)];
+    case "chat:message":
+      return ["chat", `<b>@${esc(d.username)}</b>: ${esc(d.text)}${d.cityName ? ` → ${esc(d.cityName)}` : ""}`];
+    case "viewer:enter":
+      return ["enter", `<b>@${esc(d.username)}</b> yayına girdi${d.joinedCity ? ` (${esc(d.joinedCity.name)} takımı)` : " · henüz şehir yok"}`];
     case "city:build": {
       const what = d.source ? { like: `Beğeni ×${fmt(d.socialCount)}`, follow: "Takip", share: "Paylaşım" }[d.source] : `${esc(d.gift?.label)} ×${d.repeatCount}`;
       const mult = d.multiplier > 1 ? ` (×${d.multiplier})` : "";
@@ -893,6 +923,45 @@ function bind() {
 }
 
 // ---------------------------------------------------------------------------
+// Views (tabs): Kontrol / İzleyiciler & Yorumlar
+// ---------------------------------------------------------------------------
+let viewersView = null;
+
+function showView(view) {
+  const viewers = view === "viewers";
+  $("view-control").hidden = viewers;
+  $("view-viewers").hidden = !viewers;
+  $("tab-control").setAttribute("aria-selected", String(!viewers));
+  $("tab-viewers").setAttribute("aria-selected", String(viewers));
+  store.set("sy_admin_view", viewers ? "viewers" : "control");
+  if (location.hash !== (viewers ? "#izleyiciler" : "")) {
+    history.replaceState(null, "", viewers ? "#izleyiciler" : location.pathname + location.search);
+  }
+  viewersView?.setVisible(viewers);
+}
+
+function bindViews() {
+  viewersView = initViewersView({
+    onActAs: (username) => {
+      selectActor(username);
+      showView("control");
+      refreshPlayers();
+      $("actor-card").scrollIntoView({ behavior: "smooth", block: "start" });
+      setResult(`<b>@${esc(username)}</b> seçildi: bu izleyici adına yorum, hediye veya beğeni gönderebilirsiniz.`, "info");
+    },
+    onUnseenChange: (n) => {
+      const badge = $("tab-viewers-badge");
+      badge.hidden = n <= 0;
+      badge.textContent = n > 99 ? "99+" : String(n);
+    },
+  });
+  $("tab-control").addEventListener("click", () => showView("control"));
+  $("tab-viewers").addEventListener("click", () => showView("viewers"));
+  const start = location.hash === "#izleyiciler" ? "viewers" : store.get("sy_admin_view", "control");
+  showView(start === "viewers" ? "viewers" : "control");
+}
+
+// ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
 renderScenarios();
@@ -902,6 +971,7 @@ renderBoard();
 renderActor();
 renderTimer();
 bind();
+bindViews();
 client.start();
 // Keeps the champion-overlay countdown moving between server ticks.
 setInterval(renderTimer, 1000);
