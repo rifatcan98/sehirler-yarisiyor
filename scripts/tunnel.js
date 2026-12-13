@@ -99,6 +99,16 @@ export function createLineSplitter(onLine) {
   return push;
 }
 
+/**
+ * The cloudflared executable from a downloaded release asset: macOS ships a
+ * gzip-compressed tar (.tgz), unpacked here in pure Node; Windows and Linux
+ * assets are the executable itself. Returns null when the archive holds no
+ * `cloudflared` file.
+ */
+export function unpackCloudflared(downloaded, isArchive) {
+  return isArchive ? extractFileFromTar(zlib.gunzipSync(downloaded), 'cloudflared') : downloaded;
+}
+
 export function findReleaseSha256(release, assetName) {
   const asset = Array.isArray(release?.assets) ? release.assets.find((a) => a?.name === assetName) : null;
   const digest = typeof asset?.digest === 'string' ? /^sha256:([a-f0-9]{64})$/i.exec(asset.digest) : null;
@@ -212,7 +222,7 @@ async function downloadCloudflared(target) {
     log('⚠️  GitHub sağlama özeti alınamadı; dosya yalnızca HTTPS ile doğrulandı.');
   }
 
-  const binary = target.archive ? extractFileFromTar(zlib.gunzipSync(downloaded), 'cloudflared') : downloaded;
+  const binary = unpackCloudflared(downloaded, target.archive);
   if (!binary || binary.length === 0) throw new Error('cloudflared arşivden çıkarılamadı.');
 
   fs.mkdirSync(TOOLS_DIR, { recursive: true });

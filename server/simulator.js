@@ -36,7 +36,7 @@ const TURKISH_USERNAMES = [
 ];
 
 // Popular Turkish provinces weighted higher so battles stay exciting, while all 81 remain reachable
-const FEATURED_CITY_COMMENTS = [
+export const FEATURED_CITY_COMMENTS = Object.freeze([
   'İstanbul',
   '!katil 34',
   'Ankara',
@@ -68,9 +68,9 @@ const FEATURED_CITY_COMMENTS = [
   'Rize',
   'Iğdır',
   'Ağrı'
-];
+]);
 
-const WEIGHTED_GIFTS = [
+export const WEIGHTED_GIFTS = Object.freeze([
   { giftId: 'rose', weight: 38, maxRepeat: 5 },
   { giftId: 'tiktok', weight: 18, maxRepeat: 4 },
   { giftId: 'ice_cream', weight: 13, maxRepeat: 3 },
@@ -82,7 +82,7 @@ const WEIGHTED_GIFTS = [
   { giftId: 'galaxy', weight: 1.4, maxRepeat: 1 },
   { giftId: 'meteor', weight: 0.7, maxRepeat: 1 },
   { giftId: 'lion', weight: 0.4, maxRepeat: 1 }
-];
+]);
 
 // Upper bound for distinct bot viewers, so long chaos-speed demo sessions do
 // not grow the player list without limit.

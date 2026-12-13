@@ -14,6 +14,7 @@ import {
 } from '../server/cities-data.js';
 import { resolveGift } from '../server/gift-catalog.js';
 import { GameEngine, getCityLevel } from '../server/game-engine.js';
+import { DemoSimulator, FEATURED_CITY_COMMENTS, MAX_SIM_VIEWERS, WEIGHTED_GIFTS } from '../server/simulator.js';
 import { TikTokBridge } from '../server/tiktok-bridge.js';
 import { createAppServer, normalizePublicUrl } from '../server/index.js';
 import { StateStore } from '../server/state-store.js';
@@ -1466,5 +1467,97 @@ describe('Audit fixes: untested REST / WS paths', () => {
     // POST /api/game/reset carries publicUrl like state:sync
     const reset = await (await post('/api/game/reset')).json();
     assert.ok('publicUrl' in reset.state);
+  });
+});
+
+describe('Audit test gaps: aliased viewers, persistence, demo bot', () => {
+  it('handleSocial: a known viewer arriving under a new TikTok id is one person', () => {
+    const engine = new GameEngine({});
+    engine.handleComment({ username: 'ali', text: 'İstanbul' }); // no id yet
+    // Like with an id: same viewer, first like of the round builds +1.
+    const first = engine.handleSocial({ type: 'like', userId: '99', username: 'ali', count: 1 });
+    assert.equal(first.housesAdded, 1);
+    assert.equal(engine.getPlayers().total, 1);
+    // Same person again (id or name only): no second "first like".
+    assert.equal(engine.handleSocial({ type: 'like', userId: '99', username: 'ali', count: 1 })?.housesAdded ?? 0, 0);
+    assert.equal(engine.handleSocial({ type: 'like', username: 'ali', count: 1 })?.housesAdded ?? 0, 0);
+    // Follow cap (1×/round) is shared across a third id and the bare name.
+    assert.equal(engine.handleSocial({ type: 'follow', userId: 'abc', username: 'ali' }).housesAdded, 1);
+    assert.equal(engine.handleSocial({ type: 'follow', username: 'ali' }), null);
+    assert.equal(engine.getPlayers().total, 1);
+    assert.equal(engine.getSnapshot().cities['34'].houses, 2);
+    assert.equal(engine.getViewers({}).viewers[0].likes, 3);
+  });
+
+  it('a restart keeps social limits, the first-like flag, shields and team fire', () => {
+    const engine = new GameEngine({ autoAdvanceDelayMs: 0 });
+    const restored = new GameEngine({ autoAdvanceDelayMs: 0 });
+    try {
+      for (const [id, name] of [['1', 'emir'], ['2', 'selin'], ['3', 'kaan']]) {
+        engine.handleComment({ userId: id, username: name, text: 'İstanbul' });
+        engine.handleGift({ userId: id, username: name, giftId: 'rose' });
+      }
+      engine.handleGift({ userId: '1', username: 'emir', giftId: 'shield' });
+      engine.handleSocial({ type: 'follow', userId: '1', username: 'emir' });
+      engine.handleSocial({ type: 'like', userId: '2', username: 'selin', count: 40 });
+      const before = engine.getSnapshot().cities['34'];
+      assert.equal(before.shieldActive, true);
+      assert.equal(before.teamFireActive, true);
+
+      assert.equal(restored.importState(JSON.parse(JSON.stringify(engine.exportState()))), true);
+      const after = restored.getSnapshot().cities['34'];
+      assert.equal(after.shieldActive, true);
+      assert.equal(after.teamFireActive, true);
+      assert.equal(after.houses, before.houses);
+      // Follow already used this round; selin's first like already paid out.
+      assert.equal(restored.handleSocial({ type: 'follow', userId: '1', username: 'emir' }), null);
+      const like = restored.handleSocial({ type: 'like', userId: '2', username: 'selin', count: 60 });
+      assert.equal(like.housesAdded, 1, '40 + 60 likes = 1 house, no second first-like house');
+      // The restored shield still blocks a meteor.
+      restored.handleComment({ userId: '9', username: 'rakip', text: 'Ankara' });
+      restored.handleGift({ userId: '9', username: 'rakip', giftId: 'rose' });
+      const meteor = restored.handleGift({ userId: '9', username: 'rakip', giftId: 'meteor', cityCode: '34' });
+      assert.equal(meteor.sabotageEvent.blocked, true);
+    } finally {
+      engine.destroy();
+      restored.destroy();
+    }
+  });
+
+  it('DemoSimulator: every bot comment joins a city and every bot gift exists', () => {
+    for (const text of FEATURED_CITY_COMMENTS) {
+      assert.ok(matchCityFromComment(text), `bot comment "${text}" matches no city`);
+    }
+    for (const { giftId } of WEIGHTED_GIFTS) {
+      assert.equal(resolveGift({ giftId }).id, giftId, `bot gift "${giftId}" is not in the catalog`);
+    }
+  });
+
+  it('DemoSimulator: start/stop, speeds, and a long chaos run stays within limits', () => {
+    const engine = new GameEngine({ autoAdvanceDelayMs: 0 });
+    const sim = new DemoSimulator(engine);
+    const statuses = [];
+    sim.on('status', (s) => statuses.push(s));
+    try {
+      const started = sim.setConfig({ enabled: true, speed: 'chaos' });
+      assert.deepEqual(started, { enabled: true, speed: 'chaos', intervalMs: 240 });
+      assert.ok(engine.getPlayers().total >= 4, 'start seeds a first wave of viewers');
+      assert.equal(sim.setConfig({ speed: 'turbo' }).speed, 'chaos', 'unknown speed is ignored');
+
+      for (let i = 0; i < 1500; i += 1) sim.tick();
+      const players = engine.getPlayers({ limit: 1000 });
+      assert.ok(players.total <= MAX_SIM_VIEWERS, `at most ${MAX_SIM_VIEWERS} bot viewers`);
+      assert.equal(players.total, sim.joinedUsers.size, 'every bot viewer joined a city');
+      assert.ok(players.players.every((p) => /^\d{2}$/.test(p.cityCode)));
+      assert.ok(engine.getSnapshot().stats.totalHouses > 0, 'bot gifts built houses');
+
+      sim.stop();
+      sim.stop();
+      assert.equal(sim.timer, null);
+      assert.deepEqual(statuses.map((s) => s.enabled), [true, true, false], 'stop emits once');
+    } finally {
+      sim.stop();
+      engine.destroy();
+    }
   });
 });
