@@ -27,6 +27,9 @@ jobs:
     steps:
       - name: Checkout PR
         uses: actions/checkout@v4
+        with:
+          # The release check compares with the target branch.
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -39,3 +42,8 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      # AGENTS.md §2.4: every PR adds its CHANGELOG entry and raises the
+      # version over the target branch (PATCH / MINOR / MAJOR).
+      - name: Check CHANGELOG entry and version bump
+        run: node scripts/check-release.js "origin/${{ github.base_ref }}"

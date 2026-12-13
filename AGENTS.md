@@ -33,6 +33,24 @@ This document equips future AI coding agents and human contributors with the exa
 - **Phone broadcast mode (`?phone=1`, `data-phone="1"`):** for TikTok screen-share LIVE from the phone app. It forces `layout=9x16` + `obs=1`, always scales the stage (also below 1) and stretches its height to the phone's aspect via the inline `--stage-h` (`computePhoneStage()`). Scaled-stage CSS must therefore use `var(--stage-h, 853.333px)`, never a hard-coded `853.333px`. `phone-mode.js` shows a start card at `<body>` level (outside the stage), requests fullscreen / screen wake lock on the user's tap and sets `data-phone-live="1"`, after which the stage ignores pointer events. Phone mode is **landscape by default** (`data-orient="landscape"`; `?phone=1&orient=portrait` for vertical) because TikTok's mobile gaming LIVE streams the screen sideways: the layout stays `9x16` (compact components), but `.app-shell[data-layout="9x16"][data-orient="landscape"]` re-arranges them in a grid (map left; podium + gift strip right; header top; ticker bottom) on a 746.67 × 420 stage stretched to the phone via inline `--stage-w` / `--stage-h` (`computeLandscapeStage()`). While a landscape-mode phone is held upright, a CSS `(orientation: portrait)` prompt (`.phone-rotate`) covers the screen. Landscape stages at least `TALL_LANDSCAPE_STAGE_HEIGHT` (480) tall (iPad 4:3) get `data-stage-tall="1"` and show the `.howto-card` ("Nasıl oynanır?") in the right column; banners are centred over the map (`left: calc(50% - 104px)`).
 - OBS background modes (`data-bg`) must also be set on `<html>`, which paints the page canvas; otherwise `bg=transparent` is opaque in OBS.
 
+### 2.4 Documentation & Versioning (MANDATORY — never skip)
+This rule is absolute: a change is not finished, and a PR is not ready, until its documentation is written **in the same PR**. "I will document it later", "it is only a small fix" and "the tests pass" are not exceptions.
+
+1. **Every change goes where it belongs:**
+   | Document | Must be updated when … |
+   | --- | --- |
+   | `CHANGELOG.md` | **always** — every PR, every change (features, fixes, refactors, tests, CI, docs) |
+   | `README.md` | anything a user / streamer sees or does changes (features, commands, chat rules, setup, URLs, panels, troubleshooting, project tree) |
+   | `ROADMAP.md` | a planned item ships (tick it and name the version), is added, changes or is dropped |
+   | `AGENTS.md` | a REST / WebSocket contract, the file map, an invariant or a rule changes |
+2. **Every PR raises the version by exactly one step** (`package.json` is the single source; `server/index.js` reads it):
+   - **PATCH** `1.2.3` → `1.2.4`: fixes and small updates (also tests, CI, docs-only PRs).
+   - **MINOR** `1.2.3` → `1.3.0`: medium-sized updates, e.g. a new feature, panel or mode; PATCH goes back to `0`.
+   - **MAJOR** `1.2.3` → `2.0.0`: big updates (a redesign, breaking changes to saved state, REST/WS contracts or setup); MINOR and PATCH go back to `0`.
+   - Change it with `npm version X.Y.Z --no-git-tag-version` so `package-lock.json` follows.
+3. **CHANGELOG format:** a new `## [X.Y.Z] - YYYY-MM-DD` heading at the top, then `_PR [#N](https://github.com/rifatcan98/sehirler-yarisiyor/pull/N)_` and Keep a Changelog sections (`Added`, `Changed`, `Fixed`, `Security`, `Removed`, `Docs`). One bullet per user-visible change, naming the files. Never park changes under `[Unreleased]`, never edit or delete older version entries.
+4. **Enforced:** `tests/release.test.js` (part of `npm test`) fails when the CHANGELOG, `package.json` and `package-lock.json` disagree, a step is skipped, an entry is undated or empty, or `[Unreleased]` has content. The PR workflow additionally runs `node scripts/check-release.js origin/main`, which fails when the version was not raised over `main`. Run `npm run release:check` before pushing. PRs are auto-merged when these checks pass (`.github/workflows/auto-merge.yml`), so push only when code **and** documentation are complete.
+
 ---
 
 ## 3. Repository File Map
@@ -47,8 +65,12 @@ sehirler-yarisiyor/
 ├── TikTok-Studio-Baslat.command  # macOS double-click launcher → npm run tunnel (chmod +x)
 ├── README.md                     # Turkish user, Windows/macOS, and OBS setup guide
 ├── AGENTS.md                     # This file
-├── ROADMAP.md                    # Phased roadmap (v1.0 -> v2.0)
-├── CHANGELOG.md                  # Keep a Changelog history
+├── ROADMAP.md                    # Completed & planned milestones (planned ones get a version when they ship)
+├── CHANGELOG.md                  # One entry per PR / version (§2.4)
+├── .github/
+│   ├── workflows/pr-tests.yml    # PRs: npm test + release check (version bump over main)
+│   ├── workflows/auto-merge.yml  # Squash-merges a PR whose tests passed
+│   └── pull_request_template.md  # Version + documentation checklist (§2.4)
 ├── server/
 │   ├── index.js                  # createAppServer() factory + Express static + REST + WS
 │   ├── game-engine.js            # GameEngine (81 cities, combos, mayors, team fire, sabotage/shield, round timer, takeovers)
@@ -60,13 +82,15 @@ sehirler-yarisiyor/
 │   ├── network.js                # getLanAddresses / buildPhoneUrl (phone links, GET /api/network)
 │   └── simulator.js              # DemoSimulator (slow/normal/fast/chaos Turkish viewer bot)
 ├── scripts/
-│   └── tunnel.js                 # npm run tunnel: Cloudflare Tunnel for TikTok LIVE Studio (downloads cloudflared)
+│   ├── tunnel.js                 # npm run tunnel: Cloudflare Tunnel for TikTok LIVE Studio (downloads cloudflared)
+│   └── check-release.js          # npm run release:check: CHANGELOG ↔ version rules (§2.4)
 ├── tests/
 │   ├── game-engine.test.js       # node --test unit + REST + WebSocket integration tests
 │   ├── tunnel.test.js            # scripts/tunnel.js pure helpers
 │   ├── phone-mode.test.js        # phone stage math, QR encoder, LAN links, /api/network, manifest
 │   ├── tiktok-bridge-v3.test.js  # TikTokBridge with real tiktok-live-proto/v3 messages (chat, likes, gifts → engine)
-│   └── frontend-helpers.test.js  # Browser helpers importable in Node (withDative vowel harmony for all 81 cities)
+│   ├── frontend-helpers.test.js  # Browser helpers importable in Node (withDative vowel harmony for all 81 cities)
+│   └── release.test.js           # §2.4 rules: CHANGELOG, package.json, package-lock.json and server version agree
 └── public/
     ├── index.html                # Semantic HTML5 shell & DOM contract
     ├── admin.html                # Admin / Test Panel served at GET /admin
@@ -194,9 +218,15 @@ For streakable TikTok gifts (`giftType === 1`), `TikTokBridge.processGiftPayload
 # Run all unit & HTTP/WS integration tests (uses PORT=0)
 npm test
 
+# CHANGELOG / version rules (§2.4); the PR workflow adds the comparison with main
+npm run release:check
+node scripts/check-release.js origin/main
+
 # Run server locally for manual or browser QA
 npm start
 ```
+
+Before every push: `npm test` passes, the CHANGELOG entry and version bump are in place, and README / ROADMAP / AGENTS.md are updated where §2.4 requires it.
 
 When modifying `server/cities-data.js`, `server/game-engine.js`, or `server/tiktok-bridge.js`, always add or update corresponding assertions in `tests/game-engine.test.js` and confirm `npm test` passes with zero failures.
 

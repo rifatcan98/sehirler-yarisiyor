@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
 export const DEFAULT_STATE_FILE = path.resolve(__dirname, '..', 'data', 'state.json');
-const APP_VERSION = '1.2.0';
+// Single source of truth: package.json (raised by every PR, see AGENTS.md §2.4).
+export const APP_VERSION = JSON.parse(
+  fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')
+).version;
 const SOCIAL_TYPES = new Set(['like', 'follow', 'share']);
 
 /**

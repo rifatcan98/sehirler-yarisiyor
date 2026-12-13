@@ -1,6 +1,8 @@
 # ROADMAP — Şehirler Yarışıyor
 
-This roadmap outlines the completed foundation (`v1.0`) and planned milestones for future human and AI contributors. Each phase preserves the core principles: **Windows + macOS zero-friction setup**, **Turkish locale accuracy (`tr-TR`)**, and **OBS Studio broadcast reliability**.
+This roadmap outlines the completed milestones and planned work for future human and AI contributors. Each phase preserves the core principles: **Windows + macOS zero-friction setup**, **Turkish locale accuracy (`tr-TR`)**, and **OBS Studio broadcast reliability**.
+
+**Versions:** every PR raises the version by one step and is listed in [CHANGELOG.md](./CHANGELOG.md) (PATCH for fixes, MINOR for medium updates, MAJOR for big ones; see AGENTS.md §2.4). Completed items name the version that shipped them; planned phases get a version only when they ship. When a planned item ships, tick it here in the same PR.
 
 ---
 
@@ -22,12 +24,15 @@ This roadmap outlines the completed foundation (`v1.0`) and planned milestones f
 
 ---
 
-## v1.2 — Persistence, Round History & Streamer Presets (In Progress)
+## v1.2 – v1.8 — Persistence, Broadcast Anywhere & Audience (In Progress)
 - [x] **Zero-Native Persistence:** Local JSON snapshot auto-save (`data/state.json`, atomic, throttled) so accidental restarts never lose an active broadcast round (`v1.2.0`).
 - [x] **Free Interactions:** TikTok likes, follows and shares reward the viewer's city with capped bonus houses (`v1.2.0`).
 - [x] **Control Panel Security:** Control endpoints restricted to the streamer's PC, optional `ADMIN_TOKEN` for other devices, cross-site (CSRF) requests refused (`v1.2.0`).
-- [x] **Broadcast anywhere:** Cloudflare tunnel for TikTok LIVE Studio, phone / iPad screen-share mode (landscape for TikTok's mobile gaming LIVE) with QR link.
-- [x] **Audience screen:** admin "İzleyiciler & Yorumlar" view with everyone who entered, commented, liked or gifted, and the full live chat.
+- [x] **OBS 1080×1920:** the 9:16 view scales to fill the whole OBS frame; transparent background fixed (`v1.3.0`).
+- [x] **Admin / Test Panel:** `/admin` testing cockpit with one-click scenarios, live preview and event log (`v1.4.0`).
+- [x] **Broadcast anywhere:** Cloudflare tunnel for TikTok LIVE Studio (`v1.5.0`), phone screen-share mode with QR link (`v1.6.0`), landscape for TikTok's mobile gaming LIVE (`v1.7.0`) and iPad (`v1.8.0`).
+- [x] **Audience screen:** admin "İzleyiciler & Yorumlar" view with everyone who entered, commented, liked or gifted, and the full live chat (`v1.8.0`).
+- [x] **Quality pass:** fixes from the external code & QA audit (`v1.8.1`), tests for the remaining audit gaps (`v1.8.2`), enforced CHANGELOG / version rules (`v1.8.3`).
 - [ ] **Round History & Hall of Fame:** Store winning cities, MVP builders, and total houses across rounds with a dedicated post-round podium summary card.
 - [ ] **Custom Gift Multiplier Presets:** Allow streamers to customize coin-to-house ratios and trigger manual "2x Altın Saat (Happy Hour)" bonus windows (beyond the automatic final-minute `Altın Dakika`) from the Streamer Panel.
 - [ ] **Streamer Config Export/Import:** Save and load OBS overlay preferences and custom gift tables as a single JSON file.
@@ -63,7 +68,7 @@ Data we already have: `viewer:enter` (someone entered the LIVE), `chat:message` 
 
 ---
 
-## v1.3 — Custom Sound Packs & City Battles
+## Planned — Custom Sound Packs & City Battles
 - [ ] **Custom Sound Packs:** Extend the built-in Web Audio cues (`public/js/sound-fx.js`) with drop-in streamer `.mp3`/`.ogg` sound packs for `Kulübe`, `Gökdelen`, `Anıt`, and `Liderlik Değişti` events with per-category volume sliders.
 - [ ] **City-vs-City Duel Mode (Derbi Modu):** Streamer picks 2 rival provinces (e.g., `İstanbul vs Ankara` or `İzmir vs Bursa`) for a timed 3-minute head-to-head sprint.
 - [ ] **Regional Alliances (7 Bölge Savaşı):** Toggleable mode aggregating all 81 provinces into Turkey's 7 geographical regions (`Marmara`, `Ege`, `Akdeniz`, `İç Anadolu`, `Karadeniz`, `Doğu Anadolu`, `Güneydoğu Anadolu`).
@@ -71,7 +76,7 @@ Data we already have: `viewer:enter` (someone entered the LIVE), `chat:message` 
 
 ---
 
-## v1.4 — Tournaments & Multi-Platform Bridges
+## Planned — Tournaments & Multi-Platform Bridges
 - [ ] **Tournament Bracket:** Chain multiple timed rounds into a bracket/season with cumulative standings (single-round timers and the champion screen already shipped in v1.1).
 - [ ] **Twitch & YouTube Live Bridges:** Pluggable adapter interface (`LiveBridge`) alongside `TikTokBridge` so streamers can run cross-platform broadcasts (TikTok + YouTube + Twitch simultaneously).
 - [ ] **Viewer Profile Badges:** Display TikTok subscriber/gifter level badges and persistent season builder ranks.
@@ -79,7 +84,7 @@ Data we already have: `viewer:enter` (someone entered the LIVE), `chat:message` 
 
 ---
 
-## v2.0 — 3D / WebGL Map Mode & Community Mods
+## Planned (major) — 3D / WebGL Map Mode & Community Mods
 - [ ] **Optional 3D Extruded Turkey Map:** Toggleable WebGL/Three.js renderer where provinces extrude vertically by house count with real-time 3D city skylines, while keeping the lightweight 2D SVG renderer as the default for low-CPU OBS setups.
 - [ ] **Multi-Country Map Packs:** Plugin schema for community-created maps (e.g., European countries, Turkish districts of İstanbul/Ankara, or custom fantasy maps) using the same `GameEngine` core.
 - [ ] **Desktop Launcher Packaging:** Optional one-click Windows/macOS tray launcher for non-technical streamers who prefer not to open a terminal.
