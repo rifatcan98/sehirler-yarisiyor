@@ -151,6 +151,7 @@ Every frame is a JSON envelope `{ "type": string, "data": object }`:
   - `round:ended`: Round summary (`champion`, `mvp`, `winStreak`, `topCities`, `topBuilders`, `nextRoundInSec`).
   - `chat:message`: every viewer comment (same shape as `/api/comments` entries), also those that matched no city.
   - `viewer:enter`: a viewer entered the LIVE (`username`, `nickname`, `avatarUrl`, `visits`, `joinedCity`, `timestamp`).
+  - `viewer:activity`: a like / follow / share was logged, also when it built nothing (`type`, `username`, `count`, `timestamp`); the admin audience view refreshes on it.
   - `tiktok:status`: `{ state: "disconnected"|"connecting"|"connected"|"error", username, roomId, message, updatedAt }`.
   - `sim:status`: `{ enabled, speed, intervalMs }`.
   - `pong`: `{ ts }`.

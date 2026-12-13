@@ -179,7 +179,7 @@ export class TikTokBridge extends EventEmitter {
       ) ?? 1;
     const giftType =
       firstNumber(data.giftType, details.type, legacyDetails.giftType, extended.type, extended.giftType) ?? 0;
-    const repeatCount = Math.max(1, Number(data.repeatCount ?? 1));
+    const repeatCount = Math.max(1, Math.round(Number(data.repeatCount)) || 1);
     const repeatEnd = Boolean(data.repeatEnd);
     const groupId = String(data.groupId ?? 'default');
 
@@ -250,7 +250,19 @@ export class TikTokBridge extends EventEmitter {
     });
     this.connection = conn;
 
-    conn.on(WebcastEvent.CHAT, (data) => {
+    // Every listener only acts while `conn` is still the current connection:
+    // after a reconnect or disconnect the old one may keep emitting (or
+    // finish connecting) and must not touch the new connection's state.
+    // Listeners are not removed: an 'error' emitted with none attached
+    // would throw and take the whole server down.
+    const isCurrent = () => this.connection === conn;
+    const on = (event, handler) => {
+      conn.on(event, (...args) => {
+        if (isCurrent()) handler(...args);
+      });
+    };
+
+    on(WebcastEvent.CHAT, (data) => {
       const payload = this.extractChatPayload(data);
       if (payload && payload.text) {
         this._logFirst('chat', `yorum geldi: @${payload.username}: ${payload.text.slice(0, 60)}`);
@@ -258,7 +270,7 @@ export class TikTokBridge extends EventEmitter {
       }
     });
 
-    conn.on(WebcastEvent.GIFT, (data) => {
+    on(WebcastEvent.GIFT, (data) => {
       const payload = this.processGiftPayload(data);
       if (payload) {
         this._logFirst('gift', `hediye geldi: @${payload.username} → ${payload.giftName} ×${payload.repeatCount}`);
@@ -266,7 +278,7 @@ export class TikTokBridge extends EventEmitter {
       }
     });
 
-    conn.on(WebcastEvent.MEMBER, (data) => {
+    on(WebcastEvent.MEMBER, (data) => {
       const payload = this.extractMemberPayload(data);
       if (payload) {
         this._logFirst('member', `izleyici girişi: @${payload.username}`);
@@ -274,7 +286,7 @@ export class TikTokBridge extends EventEmitter {
       }
     });
 
-    conn.on(WebcastEvent.LIKE, (data) => {
+    on(WebcastEvent.LIKE, (data) => {
       const payload = this.extractSocialPayload('like', data);
       if (payload) {
         this._logFirst('like', `beğeni geldi: @${payload.username} (${payload.count})`);
@@ -282,17 +294,17 @@ export class TikTokBridge extends EventEmitter {
       }
     });
 
-    conn.on(WebcastEvent.FOLLOW, (data) => {
+    on(WebcastEvent.FOLLOW, (data) => {
       const payload = this.extractSocialPayload('follow', data);
       if (payload) this.emit('social', payload);
     });
 
-    conn.on(WebcastEvent.SHARE, (data) => {
+    on(WebcastEvent.SHARE, (data) => {
       const payload = this.extractSocialPayload('share', data);
       if (payload) this.emit('social', payload);
     });
 
-    conn.on(WebcastEvent.STREAM_END, () => {
+    on(WebcastEvent.STREAM_END, () => {
       this._setStatus({
         state: 'disconnected',
         roomId: null,
@@ -300,21 +312,19 @@ export class TikTokBridge extends EventEmitter {
       });
     });
 
-    conn.on(ControlEvent.DISCONNECTED, () => {
-      if (this.connection === conn) {
-        this.connection = null;
-        this.streakTracker.clear();
-        if (this.status.state !== 'error') {
-          this._setStatus({
-            state: 'disconnected',
-            roomId: null,
-            message: 'Bağlantı kesildi.'
-          });
-        }
+    on(ControlEvent.DISCONNECTED, () => {
+      this.connection = null;
+      this.streakTracker.clear();
+      if (this.status.state !== 'error') {
+        this._setStatus({
+          state: 'disconnected',
+          roomId: null,
+          message: 'Bağlantı kesildi.'
+        });
       }
     });
 
-    conn.on(ControlEvent.ERROR, (err) => {
+    on(ControlEvent.ERROR, (err) => {
       const reason = err?.info || err?.message || 'TikTok bağlantı hatası';
       this._setStatus({
         state: 'error',
@@ -324,6 +334,12 @@ export class TikTokBridge extends EventEmitter {
 
     try {
       const state = await conn.connect();
+      if (!isCurrent()) {
+        // A newer connect() or a disconnect() took over while this one was
+        // still connecting: close it and leave the current status alone.
+        conn.disconnect?.().catch?.(() => {});
+        throw new Error(`@${cleanUsername} bağlantısı iptal edildi (yeni bağlantı başlatıldı).`);
+      }
       const roomId = state?.roomId ? String(state.roomId) : null;
       this._setStatus({
         state: 'connected',
@@ -333,9 +349,8 @@ export class TikTokBridge extends EventEmitter {
       });
       return this.getStatus();
     } catch (err) {
-      if (this.connection === conn) {
-        this.connection = null;
-      }
+      if (!isCurrent()) throw err;
+      this.connection = null;
       const message =
         err?.message ||
         `@${cleanUsername} yayınına bağlanılamadı (yayın kapalı olabilir).`;

@@ -135,6 +135,14 @@
   animation: crownShimmer 2.8s ease-in-out infinite;
 }
 
+/* Brief highlight on a city that just got a viewer or a gift (no filter:
+   cheap in OBS). */
+/* Top 3 keep their gold/silver/bronze stroke. */
+.province-path.is-recent:not([data-rank]) {
+  stroke: #fff4d6;
+  stroke-width: 1.4px;
+}
+
 /* Smart Progressive Province Labels with Dark Halo */
 .province-label {
   fill: var(--text-primary);

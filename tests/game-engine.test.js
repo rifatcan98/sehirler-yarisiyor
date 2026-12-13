@@ -1,6 +1,7 @@
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { EventEmitter } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
@@ -1189,5 +1190,281 @@ describe('Audience log for the admin panel (viewers & comments)', () => {
     } finally {
       await instance.close();
     }
+  });
+});
+
+describe('Audit fixes: chat matching & round logic', () => {
+  it('never reads a plate from a command word without ! or / ("il 1. sırada")', () => {
+    assert.equal(matchCityFromComment('şehir 10 numara'), null);
+    assert.equal(matchCityFromComment('il 1. sırada'), null);
+    assert.equal(matchCityFromComment('katil 34 olsun'), null);
+    // City names after a bare command word still work, as do prefixed plates.
+    assert.equal(matchCityFromComment('şehir ankara')?.code, '06');
+    assert.equal(matchCityFromComment('!şehir 10')?.code, '10');
+    assert.equal(matchCityFromComment('/il 1')?.code, '01');
+  });
+
+  it('forgets the leader when every city is back at 0 (no fake takeover)', () => {
+    const engine = new GameEngine({ autoAdvanceDelayMs: 0 });
+    engine.handleComment({ userId: 'i1', username: 'ist_fan', text: 'İstanbul' });
+    engine.handleComment({ userId: 'a1', username: 'ank_fan', text: 'Ankara' });
+    engine.handleGift({ userId: 'i1', username: 'ist_fan', giftId: 'rose', repeatCount: 3 });
+    const storm = engine.handleGift({ userId: 'a1', username: 'ank_fan', giftId: 'storm' });
+    assert.equal(storm.sabotageEvent.cityCode, '34');
+    assert.equal(engine.getSnapshot().cities['34'].houses, 0);
+    const build = engine.handleGift({ userId: 'a1', username: 'ank_fan', giftId: 'rose' });
+    assert.equal(build.takeoverEvent, null);
+    assert.equal(engine.getSnapshot().leaderCode, '06');
+  });
+
+  it('an ignored gift (autoAssignOnGift: false) does not start the round timer', () => {
+    const engine = new GameEngine({ autoAssignOnGift: false, roundDurationSec: 300 });
+    try {
+      assert.equal(engine.handleGift({ userId: 'z', username: 'yabanci', giftId: 'rose' }), null);
+      assert.equal(engine.roundTimerRunning, false);
+    } finally {
+      engine.destroy?.();
+    }
+  });
+});
+
+describe('Audit fixes: TikTokBridge ignores superseded connections', () => {
+  // connect() awaits disconnect() before it creates the connection.
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const chat = (text, handle = 'eski_izleyici') => ({ comment: text, user: { uniqueId: handle, userId: '7' } });
+
+  function fakeBridge() {
+    const conns = [];
+    class FakeConnection extends EventEmitter {
+      constructor(username) {
+        super();
+        this.username = username;
+        this.disconnected = false;
+        this.ready = new Promise((resolve, reject) => {
+          this.resolve = resolve;
+          this.reject = reject;
+        });
+        conns.push(this);
+      }
+      connect() {
+        return this.ready;
+      }
+      async disconnect() {
+        this.disconnected = true;
+      }
+    }
+    return { conns, bridge: new TikTokBridge({ logger: null, ConnectionClass: FakeConnection }) };
+  }
+
+  it('a slow earlier connect does not overwrite the newer connection', async () => {
+    const { conns, bridge } = fakeBridge();
+    const first = bridge.connect('ilk_yayinci');
+    await tick();
+    const second = bridge.connect('ikinci_yayinci');
+    await tick();
+    conns[1].resolve({ roomId: '2' });
+    await second;
+    conns[0].resolve({ roomId: '1' });
+    await assert.rejects(first);
+    assert.equal(bridge.getStatus().state, 'connected');
+    assert.equal(bridge.getStatus().username, 'ikinci_yayinci');
+    assert.equal(bridge.getStatus().roomId, '2');
+    assert.equal(conns[0].disconnected, true);
+  });
+
+  it('events and errors from a disconnected connection are dropped', async () => {
+    const { conns, bridge } = fakeBridge();
+    const comments = [];
+    bridge.on('comment', (c) => comments.push(c));
+    const pending = bridge.connect('yayinci');
+    await tick();
+    conns[0].resolve({ roomId: '1' });
+    await pending;
+    conns[0].emit('chat', chat('İzmir'));
+    assert.equal(comments.length, 1);
+
+    await bridge.disconnect();
+    conns[0].emit('chat', chat('Ankara'));
+    conns[0].emit('error', new Error('eski bağlantı hatası'));
+    conns[0].emit('streamEnd');
+    assert.equal(comments.length, 1);
+    assert.equal(bridge.getStatus().state, 'disconnected');
+  });
+});
+
+describe('Audit fixes: hardening', () => {
+  it('GET /api/viewers?sort= ignores Object.prototype names instead of throwing', () => {
+    const engine = new GameEngine({});
+    engine.handleComment({ userId: 'a', username: 'ali', text: '34' });
+    engine.handleComment({ userId: 'b', username: 'veli', text: '06' });
+    for (const sort of ['hasOwnProperty', 'valueOf', 'toString', 'constructor', '__proto__']) {
+      assert.equal(engine.getViewers({ sort }).total, 2, sort);
+    }
+    assert.deepEqual(
+      engine.getViewers({ sort: 'name' }).viewers.map((v) => v.username),
+      ['ali', 'veli']
+    );
+  });
+
+  it('signals a save for gifts queued between rounds and for likes that build nothing', () => {
+    const engine = new GameEngine({ autoAdvanceDelayMs: 60_000 });
+    try {
+      const changes = [];
+      engine.on('state:changed', () => changes.push('changed'));
+      engine.on('viewer:activity', (e) => changes.push(e));
+      engine.handleComment({ userId: 'u1', username: 'trabzonlu', text: 'Trabzon' });
+      engine.handleGift({ userId: 'u1', username: 'trabzonlu', giftId: 'rose' });
+      engine.finishRound();
+      changes.length = 0;
+      assert.equal(engine.handleGift({ userId: 'u1', username: 'trabzonlu', giftId: 'doughnut' }).queued, true);
+      assert.equal(changes.length, 1, 'queued gift must be saved');
+
+      // A like from a viewer without a city is only logged, but still saved.
+      changes.length = 0;
+      engine.handleSocial({ type: 'like', userId: 'x', username: 'sehirsiz', count: 5 });
+      assert.equal(changes.length, 1, 'audience log change must be saved');
+      assert.equal(changes[0].username, 'sehirsiz');
+      assert.equal(changes[0].type, 'like');
+    } finally {
+      engine.destroy();
+    }
+  });
+});
+
+describe('Audit fixes: viewer identity', () => {
+  it('treats Istanbul_34 and istanbul_34 as one viewer (tr-TR I → ı)', () => {
+    const engine = new GameEngine({});
+    engine.handleComment({ username: 'Istanbul_34', text: '34' });
+    engine.handleComment({ username: 'istanbul_34', text: '35' });
+    assert.equal(engine.getViewers({}).total, 1);
+    assert.equal(engine.getPlayers().total, 1);
+    assert.equal(engine.getPlayers().players[0].cityCode, '35');
+  });
+
+  it('a viewer merged under a new id counts once for team fire', () => {
+    const engine = new GameEngine({});
+    engine.handleComment({ username: 'ali', text: 'Trabzon' });
+    engine.handleComment({ userId: '2', username: 'veli', text: 'Trabzon' });
+    engine.handleGift({ username: 'ali', giftId: 'rose' });
+    engine.handleGift({ userId: '2', username: 'veli', giftId: 'rose' });
+    // Same "ali", now with a TikTok id: merged, still two real builders.
+    const res = engine.handleGift({ userId: '1', username: 'ali', giftId: 'rose' });
+    assert.equal(res.buildEvent.teamFireActive, false);
+    assert.equal(engine.getPlayers().total, 2);
+  });
+
+  it('a handle made only of @ is not logged as an empty viewer', () => {
+    const engine = new GameEngine({});
+    engine.handleComment({ username: '@@@', text: 'merhaba' });
+    assert.equal(engine.getViewers({}).total, 0);
+  });
+});
+
+describe('Audit fixes: restore', () => {
+  it('a state saved between rounds restores with the gifts replayed and the timer paused', () => {
+    const engine = new GameEngine({ roundDurationSec: 300, autoAdvanceDelayMs: 60_000 });
+    const restored = new GameEngine({ roundDurationSec: 300, autoAdvanceDelayMs: 60_000 });
+    try {
+      engine.handleComment({ userId: 'u1', username: 'trabzonlu', text: 'Trabzon' });
+      engine.handleGift({ userId: 'u1', username: 'trabzonlu', giftId: 'rose' });
+      engine.finishRound();
+      engine.handleGift({ userId: 'u1', username: 'trabzonlu', giftId: 'doughnut' });
+      assert.equal(restored.importState(JSON.parse(JSON.stringify(engine.exportState()))), true);
+      assert.equal(restored.getSnapshot().cities['61'].houses, 10);
+      assert.equal(restored.roundTimerRunning, false);
+    } finally {
+      engine.destroy();
+      restored.destroy();
+    }
+  });
+});
+
+describe('Audit fixes: gift names', () => {
+  it('matches Turkish gift names in any case (FIRTINA, Fırtına)', () => {
+    assert.equal(resolveGift({ giftName: 'FIRTINA' }).id, 'storm');
+    assert.equal(resolveGift({ giftName: 'fırtına' }).id, 'storm');
+    assert.equal(resolveGift({ giftId: 'TİKTOK' }).id, resolveGift({ giftName: 'TikTok' }).id);
+  });
+});
+
+describe('Audit fixes: untested REST / WS paths', () => {
+  class FakeConnection extends EventEmitter {
+    async connect() {
+      return { roomId: '42' };
+    }
+    async disconnect() {}
+  }
+  const instance = createAppServer({
+    engine: new GameEngine({ maxViewers: 3, autoAdvanceDelayMs: 0 }),
+    tiktok: new TikTokBridge({ logger: null, ConnectionClass: FakeConnection })
+  });
+  let baseUrl;
+  const post = (p, body = {}) =>
+    fetch(baseUrl + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  after(async () => {
+    await instance.close();
+  });
+
+  it('enter, timer, tiktok connect/disconnect, viewer filters and eviction', async () => {
+    await new Promise((resolve) => instance.server.listen(0, '127.0.0.1', resolve));
+    baseUrl = `http://127.0.0.1:${instance.server.address().port}`;
+
+    // POST /api/simulate/enter → WS viewer:enter
+    const ws = new WebSocket(baseUrl.replace('http', 'ws'));
+    const frames = [];
+    await new Promise((resolve, reject) => {
+      ws.once('error', reject);
+      ws.on('message', (raw) => {
+        frames.push(JSON.parse(String(raw)));
+        resolve();
+      });
+    });
+    const enter = await (await post('/api/simulate/enter', { username: 'canli_ali', nickname: 'Ali' })).json();
+    assert.equal(enter.ok, true);
+    assert.equal(enter.event.username, 'canli_ali');
+    assert.equal((await post('/api/simulate/enter', {})).status, 400);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.ok(frames.some((f) => f.type === 'viewer:enter' && f.data.username === 'canli_ali'));
+
+    // A like without a city is only logged, but reaches the admin over WS.
+    await post('/api/simulate/social', { username: 'canli_ali', type: 'like', count: 3 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.ok(frames.some((f) => f.type === 'viewer:activity' && f.data.username === 'canli_ali'));
+    ws.close();
+
+    // getViewers live / test filters
+    await post('/api/simulate/comment', { username: 'test_ist', text: '34' });
+    const viewers = await (await fetch(`${baseUrl}/api/viewers?filter=test`)).json();
+    assert.deepEqual(viewers.viewers.map((v) => v.username), ['test_ist']);
+    assert.equal(viewers.counts.live, 1);
+    assert.equal(viewers.counts.test, 1);
+    const live = await (await fetch(`${baseUrl}/api/viewers?filter=live&sort=valueOf`)).json();
+    assert.deepEqual(live.viewers.map((v) => v.username), ['canli_ali']);
+
+    // maxViewers (3): the oldest activity is evicted
+    await post('/api/simulate/enter', { username: 'ucuncu' });
+    await post('/api/simulate/enter', { username: 'dorduncu' });
+    const all = await (await fetch(`${baseUrl}/api/viewers`)).json();
+    assert.equal(all.total, 3);
+    assert.ok(!all.viewers.some((v) => v.username === 'canli_ali'));
+
+    // POST /api/game/timer
+    const timer = await (await post('/api/game/timer', { durationSec: 120, running: false })).json();
+    assert.equal(timer.ok, true);
+    assert.equal(timer.timer.durationSec, 120);
+    assert.equal(timer.timer.running, false);
+
+    // POST /api/tiktok/connect / disconnect
+    assert.equal((await post('/api/tiktok/connect', {})).status, 400);
+    const conn = await (await post('/api/tiktok/connect', { username: '@yayinci' })).json();
+    assert.equal(conn.tiktok.state, 'connected');
+    assert.equal(conn.tiktok.roomId, '42');
+    const disc = await (await post('/api/tiktok/disconnect')).json();
+    assert.equal(disc.tiktok.state, 'disconnected');
+
+    // POST /api/game/reset carries publicUrl like state:sync
+    const reset = await (await post('/api/game/reset')).json();
+    assert.ok('publicUrl' in reset.state);
   });
 });

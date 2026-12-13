@@ -720,6 +720,8 @@ select.input {
 .log .k-takeover { border-left-color: var(--rank-gold); }
 .log .k-round { border-left-color: #c084fc; }
 .log .k-system { border-left-color: var(--text-muted); }
+.log .k-chat { border-left-color: #a5b4fc; }
+.log .k-enter { border-left-color: #fda4af; }
 
 /* ===== View tabs ===== */
 .adm-tabs {

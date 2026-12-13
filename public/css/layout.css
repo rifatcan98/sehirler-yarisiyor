@@ -208,6 +208,7 @@ body[data-bg="chroma"],
    MODE B: 9:16 TIKTOK LIVE VERTICAL BROADCAST
    ========================================================================== */
 
+html[data-layout="9x16"],
 body[data-layout="9x16"] {
   background-color: var(--bg-studio-chrome);
 }

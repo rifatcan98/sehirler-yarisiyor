@@ -178,6 +178,7 @@ export class TurkeyMapRenderer {
     this.cityStateByCode = new Map();
     this.recentTimers = new Map();
     this.recentCodes = new Set();
+    this.flashTimers = new Map();
     this.top5Codes = new Set();
     this.top10Codes = new Set();
     this.rankByCode = new Map();
@@ -253,6 +254,9 @@ export class TurkeyMapRenderer {
   syncState(state) {
     if (!state) return;
 
+    // A new round (or reconnect) starts without "recent" highlights.
+    this.recentCodes.clear();
+
     // Reset rankings
     this.rankByCode.clear();
     this.top5Codes.clear();
@@ -279,7 +283,8 @@ export class TurkeyMapRenderer {
         tierName: raw.levelLabel || raw.tierName || TIER_META[tier]?.name || "Boş Arazi",
         players: Number(raw.playersCount ?? raw.players ?? raw.playerCount ?? 0),
         coins: Number(raw.coins ?? raw.totalCoins ?? 0),
-        topBuilder: raw.lastBuilder || raw.topBuilder || null,
+        // "En İyi İnşaatçı" is the city's top gifter (mayor), not the last builder.
+        topBuilder: raw.mayor?.username || null,
       });
     }
 
@@ -350,7 +355,7 @@ export class TurkeyMapRenderer {
             ? cityObj.players
             : prev.players,
       coins: typeof cityObj.coins === "number" ? cityObj.coins : prev.coins,
-      topBuilder: cityObj.lastBuilder ?? cityObj.topBuilder ?? event.username ?? prev.topBuilder,
+      topBuilder: "mayor" in cityObj ? cityObj.mayor?.username || null : prev.topBuilder,
     });
 
     if (Array.isArray(event.topCities)) {
@@ -413,8 +418,13 @@ export class TurkeyMapRenderer {
       setTimeout(() => path.classList.remove("is-recent"), 900);
     }
 
-    if (this.hoveredCode === code) {
-      this._updateTooltipContent(code);
+    // A viewer who switched city leaves the old one.
+    const prevCode = event.switched ? normalizeCode(event.previousCityCode) : null;
+    const oldState = prevCode && prevCode !== code ? this.cityStateByCode.get(prevCode) : null;
+    if (oldState) oldState.players = Math.max(0, (oldState.players || 0) - 1);
+
+    if (this.hoveredCode === code || (prevCode && this.hoveredCode === prevCode)) {
+      this._updateTooltipContent(this.hoveredCode);
     }
   }
 
@@ -461,7 +471,9 @@ export class TurkeyMapRenderer {
       path.classList.remove("is-sabotage-flash", "is-shield-flash");
       void path.getBoundingClientRect();
       path.classList.add(cls);
-      setTimeout(() => path.classList.remove(cls), 950);
+      // A second hit inside 950 ms must not be cut short by the first timer.
+      clearTimeout(this.flashTimers.get(code));
+      this.flashTimers.set(code, setTimeout(() => path.classList.remove(cls), 950));
     }
 
     this._spawnTacticalBurst(
@@ -488,7 +500,8 @@ export class TurkeyMapRenderer {
     const path = this.pathByCode.get(code);
     if (path) {
       path.classList.add("is-shield-flash");
-      setTimeout(() => path.classList.remove("is-shield-flash"), 1400);
+      clearTimeout(this.flashTimers.get(code));
+      this.flashTimers.set(code, setTimeout(() => path.classList.remove("is-shield-flash"), 1400));
     }
 
     this._spawnTacticalBurst(prov, `🛡️ Kalkan ${Number(event.shieldSeconds || 30)}sn`, "shield");
@@ -575,15 +588,17 @@ export class TurkeyMapRenderer {
       this._syncMarker(prov, state, rank, code === popCode);
     }
 
-    // Bring Top 3 paths to front so their gold/silver/bronze strokes never get clipped by neighbors
-    for (const rankTarget of [3, 2, 1]) {
-      for (const [code, rank] of this.rankByCode.entries()) {
-        if (rank === rankTarget) {
-          const path = this.pathByCode.get(code);
-          if (path && this.provincesGroup) {
-            this.provincesGroup.appendChild(path);
-          }
-        }
+    // Bring Top 3 paths to front so their gold/silver/bronze strokes never
+    // get clipped by neighbors. Only move them when the order changed:
+    // re-appending a hovered/focused path makes it flicker and lose focus.
+    if (this.provincesGroup) {
+      const top = [3, 2, 1]
+        .map((target) => [...this.rankByCode.entries()].find(([, rank]) => rank === target)?.[0])
+        .map((code) => (code ? this.pathByCode.get(code) : null))
+        .filter(Boolean);
+      const tail = Array.from(this.provincesGroup.children).slice(-top.length);
+      if (top.some((path, i) => tail[i] !== path)) {
+        for (const path of top) this.provincesGroup.appendChild(path);
       }
     }
 
@@ -621,10 +636,12 @@ export class TurkeyMapRenderer {
       this.markerByCode.set(code, g);
     }
 
-    if (prevTier !== state.tier || prevRank !== rank || prevHouses !== state.houses || shouldPop) {
+    const prevPill = g.dataset.pill === "1";
+    if (prevTier !== state.tier || prevRank !== rank || prevHouses !== state.houses || prevPill !== showPill || shouldPop) {
       g.dataset.tier = String(state.tier);
       g.dataset.rank = String(rank);
       g.dataset.houses = String(state.houses);
+      g.dataset.pill = showPill ? "1" : "0";
 
       const crownOffsetY = state.tier >= 5 ? -36 : state.tier === 4 ? -31 : state.tier === 3 ? -22 : -17;
       const crownHtml =
@@ -632,10 +649,13 @@ export class TurkeyMapRenderer {
           ? `<g transform="translate(0, ${crownOffsetY})"><g class="crown-marker">${buildCrownMarkup(rank)}</g></g>`
           : "";
 
+      // The pill grows with the number of digits (×7 … ×12.345).
+      const pillText = `×${state.houses.toLocaleString("tr-TR")}`;
+      const pillWidth = Math.max(26, Math.ceil(pillText.length * 4.6 + 8));
       const pillHtml = showPill
         ? `<g class="building-count-pill" transform="translate(0, 9.5)">
-             <rect x="-13" y="-7.5" width="26" height="11" rx="5.5" fill="rgba(11, 22, 34, 0.9)" stroke="rgba(244, 247, 251, 0.25)" stroke-width="0.7"/>
-             <text x="0" y="0.5" text-anchor="middle" font-size="7.5" font-weight="800" fill="#f4f7fb">×${state.houses}</text>
+             <rect x="${-pillWidth / 2}" y="-7.5" width="${pillWidth}" height="11" rx="5.5" fill="rgba(11, 22, 34, 0.9)" stroke="rgba(244, 247, 251, 0.25)" stroke-width="0.7"/>
+             <text x="0" y="-2" dominant-baseline="central" text-anchor="middle" font-size="7.5" font-weight="800" fill="#f4f7fb">${pillText}</text>
            </g>`
         : "";
 
@@ -692,6 +712,7 @@ export class TurkeyMapRenderer {
         this.labelsGroup.appendChild(labelEl);
         this.labelByCode.set(code, labelEl);
       }
+      labelEl.classList.toggle("province-label--leader", this.rankByCode.get(code) === 1);
     }
   }
 
@@ -859,6 +880,7 @@ export class TurkeyMapRenderer {
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 }

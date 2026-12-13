@@ -123,6 +123,13 @@
   box-sizing: border-box;
 }
 
+/* The `hidden` attribute always wins: classes such as `.btn` set `display`,
+   which used to override it (both sound icons showed, the admin "Kes"
+   button never hid). */
+[hidden] {
+  display: none !important;
+}
+
 html {
   font-size: 16px;
   -webkit-text-size-adjust: 100%;

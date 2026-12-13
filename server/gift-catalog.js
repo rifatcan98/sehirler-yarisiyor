@@ -4,6 +4,8 @@
  * gracefully for any unknown/custom TikTok gift via diamondCount.
  */
 
+import { normalizeTurkishText } from './cities-data.js';
+
 export const BUILDING_TIERS = Object.freeze({
   kulube: { key: 'kulube', label: 'Kulübe', minHouses: 1 },
   ev: { key: 'ev', label: 'Müstakil Ev', minHouses: 3 },
@@ -169,8 +171,9 @@ const BY_NAME = new Map();
 
 for (const gift of GIFT_CATALOG) {
   BY_ID.set(gift.id, gift);
-  BY_NAME.set(gift.name.toLowerCase(), gift);
-  BY_NAME.set(gift.label.toLowerCase(), gift);
+  // tr-TR safe keys: "FIRTINA", "Fırtına" and "firtina" are the same gift.
+  BY_NAME.set(normalizeTurkishText(gift.name), gift);
+  BY_NAME.set(normalizeTurkishText(gift.label), gift);
   for (const tid of gift.tiktokIds) {
     BY_TIKTOK_ID.set(tid, gift);
   }
@@ -194,7 +197,8 @@ export function resolveGift({ giftId, giftName, diamondCount } = {}) {
   if (typeof giftId === 'string') {
     const key = giftId.trim().toLowerCase();
     if (BY_ID.has(key)) return BY_ID.get(key);
-    if (BY_NAME.has(key)) return BY_NAME.get(key);
+    const nameKey = normalizeTurkishText(giftId);
+    if (BY_NAME.has(nameKey)) return BY_NAME.get(nameKey);
     const numericId = Number(key);
     if (Number.isFinite(numericId) && BY_TIKTOK_ID.has(numericId)) {
       return BY_TIKTOK_ID.get(numericId);
@@ -204,7 +208,7 @@ export function resolveGift({ giftId, giftName, diamondCount } = {}) {
   }
 
   if (typeof giftName === 'string' && giftName.trim()) {
-    const nameKey = giftName.trim().toLowerCase();
+    const nameKey = normalizeTurkishText(giftName);
     if (BY_NAME.has(nameKey)) return BY_NAME.get(nameKey);
   }
 
