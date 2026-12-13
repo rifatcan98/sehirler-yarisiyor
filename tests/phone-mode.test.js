@@ -14,6 +14,7 @@ import {
   TALL_LANDSCAPE_STAGE_HEIGHT
 } from '../public/js/stage-scaler.js';
 import { chooseQrVersion, encodeQr, qrToSvg } from '../public/js/qr-code.js';
+import { planFullscreen } from '../public/js/phone-mode.js';
 import { buildPhoneUrl, getLanAddresses } from '../server/network.js';
 import { createAppServer } from '../server/index.js';
 
@@ -75,6 +76,34 @@ describe('Phone landscape (TikTok mobile gaming LIVE streams sideways)', () => {
     assert.ok(computeLandscapeStage(1180, 820).height >= TALL_LANDSCAPE_STAGE_HEIGHT);
     assert.ok(computeLandscapeStage(1194, 834).height >= TALL_LANDSCAPE_STAGE_HEIGHT);
     assert.ok(computeLandscapeStage(844, 390).height < TALL_LANDSCAPE_STAGE_HEIGHT);
+  });
+});
+
+describe('Phone mode fullscreen (iPad Safari draws an X it never hides)', () => {
+  it('requests fullscreen on Android, never by default on iPad / iPhone', () => {
+    assert.deepEqual(
+      { ...planFullscreen({ available: true }), note: undefined },
+      { request: true, offerIosToggle: false, note: undefined }
+    );
+    // iPad Safari: fullscreen exists, but its X stays on screen and on stream.
+    const ipad = planFullscreen({ available: true, ios: true });
+    assert.equal(ipad.request, false);
+    assert.equal(ipad.offerIosToggle, true);
+    assert.match(ipad.note, /Ana Ekrana Ekle/);
+    assert.match(ipad.note, /X/);
+    // Opted in with the start-card checkbox.
+    assert.equal(planFullscreen({ available: true, ios: true, iosOptIn: true }).request, true);
+    // iPhone Safari has no page fullscreen: nothing to offer, home screen tip.
+    const iphone = planFullscreen({ available: false, ios: true, iosOptIn: true });
+    assert.equal(iphone.request, false);
+    assert.equal(iphone.offerIosToggle, false);
+    assert.match(iphone.note, /Ana Ekrana Ekle/);
+    // Home-screen app: no browser bars and no X, nothing to request.
+    const app = planFullscreen({ standalone: true, available: true, ios: true, iosOptIn: true });
+    assert.equal(app.request, false);
+    assert.equal(app.offerIosToggle, false);
+    // Desktop browsers without fullscreen.
+    assert.equal(planFullscreen({ available: false }).request, false);
   });
 });
 

@@ -239,8 +239,9 @@ export class GameWSClient {
     });
   }
 
-  configureTimer({ durationSec, running, finishNow } = {}) {
+  configureTimer({ durationSec, running, finishNow, autoRestart } = {}) {
     const payload = {};
+    if (typeof autoRestart === "boolean") payload.autoRestart = autoRestart;
     if (durationSec !== undefined) payload.durationSec = Number(durationSec);
     if (typeof running === "boolean") payload.running = running;
     if (finishNow === true) payload.finishNow = true;

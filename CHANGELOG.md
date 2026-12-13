@@ -13,6 +13,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Nothing is parked under `[Unreleased]`: the entry is written in the same PR as the change.
 
+## [1.11.0] - 2026-12-13
+
+_PR [#24](https://github.com/rifatcan98/sehirler-yarisiyor/pull/24)_
+
+### Added
+- **Otomatik yeni tur:** a new **Otomatik Yeni Tur** button in the Streamer Panel's round timer section (`public/index.html`, `public/js/streamer-panel.js`) and **Otomatik yeni tur** in the admin panel's "Tur ve zamanlayıcı" card (`public/admin.html`, `public/js/admin.js`). When it is on, every new round starts its countdown by itself, ~10 s after the champion screen (also after a manual "Yeni tur"), so the streamer no longer has to press Start each round; off, the new round waits for the first gift or Start as before. Switching it never ends the champion screen early; it is disabled for endless rounds ("Süresiz") and saved with the game (a restored timer still stays paused). Engine: `engine.autoRestart`, `configureRoundTimer({ autoRestart })`, `getTimerState().autoRestart`, `exportState().timer.autoRestart` (`server/game-engine.js`); `POST /api/game/timer` accepts `autoRestart` (`server/index.js`, `public/js/ws-client.js`).
+- **Tests:** auto mode starts the countdown after the automatic and the manual reset, never for endless rounds, does not end the champion screen, is saved and restored paused; `POST /api/game/timer { autoRestart }` and `/api/state` (`tests/game-engine.test.js`); fullscreen decision per device (`tests/phone-mode.test.js`); screen tests for iPad Safari (no fullscreen by default, opt-in, title right of the X) and for both auto-mode buttons (`tests/ui/screens.test.js`, now 23 screen tests).
+
+### Fixed
+- **iPad: the fixed "X" button top left is gone.** iPad Safari draws its own exit-fullscreen X over a fullscreen page, never hides it, and TikTok broadcast it over the game title. Phone mode no longer requests Safari fullscreen on iPad / iPhone by default (`planFullscreen()` in `public/js/phone-mode.js`); the start card recommends opening the game from the home screen (Paylaş → Ana Ekrana Ekle, with the stable Wi-Fi link): fullscreen without the X or browser bars. Safari fullscreen is still available as a remembered checkbox on the start card ("Safari tam ekranı"); while it is used the header title moves right of the X (`data-ios-fullscreen`, `public/css/components.css`).
+
+### Docs
+- `README.md`: auto mode in the features and the admin panel controls, iPad broadcast without the X (home-screen app, Wi-Fi link) and an iPad row in the fullscreen table. `ROADMAP.md`: auto new round and iPad fix shipped (`v1.11.0`). `AGENTS.md`: `autoRestart` in `POST /api/game/timer` and `timer:tick`, auto mode in round transitions, iOS fullscreen rule, file map.
+
 ## [1.10.0] - 2026-12-13
 
 _PR [#23](https://github.com/rifatcan98/sehirler-yarisiyor/pull/23)_

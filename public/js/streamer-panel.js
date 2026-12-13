@@ -31,6 +31,7 @@ export class StreamerPanel {
     this.botSpeed = "normal";
     this.timerRunning = false;
     this.timerDurationSec = 300;
+    this.timerAutoRestart = false;
     this.resetArmed = false;
     this.resetArmTimer = null;
     // Public https address of the Cloudflare Tunnel (npm run tunnel), if any.
@@ -72,6 +73,7 @@ export class StreamerPanel {
       controlTimerDuration: document.getElementById("control-timer-duration"),
       btnTimerToggle: document.getElementById("btn-timer-toggle"),
       btnTimerFinish: document.getElementById("btn-timer-finish"),
+      btnAutoRestart: document.getElementById("btn-auto-restart"),
 
       controlLayout: document.getElementById("control-layout"),
       controlBg: document.getElementById("control-bg"),
@@ -342,6 +344,15 @@ export class StreamerPanel {
     this.el.btnTimerToggle?.addEventListener("click", async () => {
       try {
         const res = await this.wsClient.configureTimer({ running: !this.timerRunning });
+        if (res?.timer) this.syncTimer(res.timer);
+      } catch {
+        // ignore
+      }
+    });
+
+    this.el.btnAutoRestart?.addEventListener("click", async () => {
+      try {
+        const res = await this.wsClient.configureTimer({ autoRestart: !this.timerAutoRestart });
         if (res?.timer) this.syncTimer(res.timer);
       } catch {
         // ignore
@@ -663,6 +674,15 @@ export class StreamerPanel {
     if (this.el.btnTimerToggle) {
       this.el.btnTimerToggle.disabled = this.timerDurationSec <= 0;
       this.el.btnTimerToggle.textContent = this.timerRunning ? "Süreyi Duraklat" : "Süreyi Başlat";
+    }
+
+    this.timerAutoRestart = Boolean(timer.autoRestart);
+    if (this.el.btnAutoRestart) {
+      const on = this.timerAutoRestart;
+      this.el.btnAutoRestart.textContent = `Otomatik Yeni Tur: ${on ? "Açık" : "Kapalı"}`;
+      this.el.btnAutoRestart.classList.toggle("is-active", on);
+      this.el.btnAutoRestart.setAttribute("aria-pressed", String(on));
+      this.el.btnAutoRestart.disabled = this.timerDurationSec <= 0;
     }
   }
 

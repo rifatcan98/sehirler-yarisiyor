@@ -116,6 +116,9 @@ export class GameEngine extends EventEmitter {
     this._roundInterval = null;
     this._nextRoundTimeout = null;
     this.autoAdvanceDelayMs = options.autoAdvanceDelayMs ?? 10000;
+    // "Otomatik yeni tur": every new round starts its countdown right away
+    // instead of waiting for the first gift or the Start button.
+    this.autoRestart = options.autoRestart === true;
 
     // Gifts received while the champion overlay is shown (between finishRound()
     // and the automatic resetRound()) are queued and replayed in the next round
@@ -577,12 +580,23 @@ export class GameEngine extends EventEmitter {
       durationSec: this.roundDurationSec,
       remainingSec: this.roundRemainingSec,
       running: this.roundTimerRunning,
+      autoRestart: this.autoRestart,
       isGoldenMinute,
       multiplier: isGoldenMinute ? 2 : 1
     };
   }
 
-  configureRoundTimer({ durationSec, running, finishNow } = {}) {
+  configureRoundTimer({ durationSec, running, finishNow, autoRestart } = {}) {
+    if (typeof autoRestart === 'boolean') {
+      this.autoRestart = autoRestart;
+      // Switching the auto mode alone never ends the champion screen early.
+      if (durationSec === undefined && running === undefined && finishNow !== true) {
+        const timerState = this.getTimerState();
+        this.emit('timer:tick', timerState);
+        return timerState;
+      }
+    }
+
     if (this._nextRoundTimeout) {
       // The previous round already ended: "Turu Bitir" again is a no-op, any
       // other timer change starts the next round right away (and replays
@@ -1724,6 +1738,9 @@ export class GameEngine extends EventEmitter {
     this.startedAt = Date.now();
     this.roundRemainingSec = this.roundDurationSec;
     this._initRoundState();
+    // Auto mode: the new round's countdown starts at once (also after a
+    // manual "Yeni tur"), so the streamer never has to press Start.
+    if (this.autoRestart && this.roundDurationSec > 0) this._startTimerInterval();
     const snapshot = this.getSnapshot();
     this.emit('round:reset', snapshot);
 
@@ -1773,7 +1790,8 @@ export class GameEngine extends EventEmitter {
       timer: {
         durationSec: this.roundDurationSec,
         remainingSec: this.roundRemainingSec,
-        running: this.roundTimerRunning
+        running: this.roundTimerRunning,
+        autoRestart: this.autoRestart
       },
       cityWins: Object.fromEntries(this.cityWins),
       winStreak: { ...this.winStreak },
@@ -1834,6 +1852,7 @@ export class GameEngine extends EventEmitter {
     const duration = Math.max(0, Math.min(3600, Math.round(finiteOr(data.timer?.durationSec, this.roundDurationSec))));
     this.roundDurationSec = duration;
     this.roundRemainingSec = Math.max(0, Math.min(duration, Math.round(finiteOr(data.timer?.remainingSec, duration))));
+    if (typeof data.timer?.autoRestart === 'boolean') this.autoRestart = data.timer.autoRestart;
 
     this.players = new Map();
     this.playerAliases = new Map();

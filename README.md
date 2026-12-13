@@ -26,6 +26,7 @@ Windows 10/11 ve macOS (Apple Silicon / Intel) üzerinde sıfır derleme (sıfı
 - **Rekabet Paketi:**
   - `⛈️ Fırtına` (`-5 Ev`) ve `☄️ Meteor` (`-25 Ev`) ile lider şehre sabotaj; `🛡️ Kalkan` ile `30 sn` koruma. Rakip şehir yoksa sabotaj boşa gider, kendi şehrinize asla zarar vermez.
   - Tur zamanlayıcısı (`3 dk`, `5 dk`, `10 dk`, `Sınırsız`), son 60 saniyede `2x Altın Dakika` ve tur sonunda **Tur Şampiyonu** ekranı.
+  - **Otomatik yeni tur (v1.11):** Yayıncı Paneli'nde ve yönetici panelinde **Otomatik Yeni Tur** açıkken her tur bitince, şampiyon ekranından ~10 saniye sonra yeni tur kendiliğinden başlar ve süre hemen işler; her turda elle **Başlat**'a basmanız gerekmez. Kapalıyken yeni turun süresi ilk hediyede ya da **Başlat** ile başlar. Ayar oyunla birlikte kaydedilir.
   - Aynı şehirde 20 sn içinde 3+ farklı izleyici hediye atarsa `🔥 1.5x` takım ateşi; her şehrin `👑 Belediye Başkanı`.
   - İzleyicilerin seçtiği şehir turlar arasında korunur; şampiyon ekranı sırasında atılan hediyeler kaybolmaz, yeni tura aktarılır.
 - **Ücretsiz Etkileşimler (v1.2):** Hediye göndermeyen izleyiciler de şehrine katkı verir. Şehrini yazan izleyicinin **turdaki ilk beğenisi** hemen **+1 Ev** kurar; ayrıca şehirdeki toplam her `100 ❤️ Beğeni` **+1 Ev**, `➕ Takip` **+1 Ev** (tur başına 1 kez), `🔁 Paylaşım` **+1 Ev** (tur başına en fazla 3). Kişi başı tur sınırı: `2000` beğeni. Yalnızca bir şehre katılmış izleyiciler sayılır; beğeni hediye sıralamasına (İnşaatçılar, Belediye Başkanı) yazılmaz.
@@ -103,7 +104,7 @@ Oyunu yayına çıkmadan denemek ve yayını takip etmek için tarayıcıda `htt
 
 **Kontrol** sekmesi üç sütundan oluşur:
 
-- **Kontroller:** Tur süresi (1/3/5/10 dk, süresiz), başlat/duraklat, **Altın dakikaya atla**, **Turu bitir**, iki tıkla onaylanan **Yeni tur (sıfırla)**; demo bot ve TikTok bağlantısı.
+- **Kontroller:** Tur süresi (1/3/5/10 dk, süresiz), başlat/duraklat, **Altın dakikaya atla**, **Turu bitir**, **Otomatik yeni tur** (açıkken her tur bitince yeni tur kendiliğinden başlar ve süre işler), iki tıkla onaylanan **Yeni tur (sıfırla)**; demo bot ve TikTok bağlantısı.
 - **Hazır test senaryoları:** Tek tıkla yeni gelenler (yayına giren, şehir yazan / yazmayan izleyiciler), dört şehirlik başlangıç, kıyasıya yarış, liderlik değişimi, meteorla lideri vurma, kalkan engeli, takım ateşi, altın dakika, kalabalık giriş, beğeni yağmuru ve tur sonu hediye kuyruğu. Senaryolar yalnızca adı `test_` ile başlayan izleyicileri kullanır.
 - **İzleyici olarak test:** Yeni test izleyicisi ekleyin ya da listeden (arama ve "Yalnızca test_" filtresiyle) birini seçin; o izleyici adına yorum yazın, hediye (×1/×5/×10/×50), beğeni, takip ve paylaşım gönderin. Sabotaj hedefi varsayılan olarak **Otomatik**tir (canlı yayındaki gibi en güçlü rakip); belirli bir şehir seçmek yalnızca test içindir. Her işlemden sonra sunucunun ne yaptığı açıklanır: kaç ev eklendi, hangi çarpan uygulandı, meteor kime düştü, kalkana mı çarptı, tur arasında sıraya mı alındı.
 - **Canlı izleme:** Oyunun 9:16 / 16:9 önizlemesi, sıralama (kalkan, takım ateşi, lider) ve filtrelenebilir, duraklatılabilir olay akışı (her satırın ham JSON verisi açılabilir).
@@ -210,7 +211,7 @@ TikTok LIVE Studio'yu kullanamıyorsanız ama telefondan canlı yayın açabiliy
 
 TikTok'un **Mobil Oyun** modu ekranı **yatay** yayınladığı için telefon modu varsayılan olarak **yatay** açılır: solda büyük harita, sağda ilk 3 şehir ve hediye değerleri, altta canlı akış. Telefonu yan çevirin; dik tutarsanız ekranda "Telefonu yan çevirin" uyarısı çıkar. Dikey yayın isterseniz paneldeki **Dikey** seçeneğini kullanın (link sonuna `&orient=portrait` eklenir).
 
-**iPad ile yayın:** Aynı mod iPad'de de çalışır. iPad Safari tam ekranı destekler: **Yayına Başla**'ya dokunun ya da oyunu **Ana Ekrana Ekle** ile uygulama gibi açın. iPad'in daha geniş ekranında (4:3) sağ sütunda yeni izleyiciler için bir **Nasıl oynanır?** kartı da gösterilir.
+**iPad ile yayın:** Aynı mod iPad'de de çalışır. iPad Safari'nin tam ekranı sol üst köşeye **gizlenemeyen bir X (tam ekrandan çık) tuşu** koyar ve bu tuş yayında da görünür; sayfa bu tuşu kapatamaz. Bu yüzden iPad'de oyunu **Ana Ekrana Ekle** ile uygulama gibi açın: X tuşu ve adres çubuğu olmadan tam ekran açılır (ayrıntılar aşağıdaki tabloda). Safari tam ekranını yine de kullanmak isterseniz başlangıç kartındaki **Safari tam ekranı** kutusunu işaretleyin (seçim hatırlanır); oyun başlığı X tuşunun sağına kayar. iPad'in daha geniş ekranında (4:3) sağ sütunda yeni izleyiciler için bir **Nasıl oynanır?** kartı da gösterilir.
 
 ### 1. Bilgisayarda oyunu başlatın
 
@@ -236,6 +237,7 @@ Açılışta pencerede telefona yazılacak adres de görünür:
 | --- | --- |
 | **Android (Chrome)** | **Otomatik döndürme** açık olsun. **Yayına Başla**'ya dokunun: tam ekran açılır ve ekran yatayda kilitlenir. Tam ekrandan çıkarsanız ekrana bir kez dokunun. |
 | **iPhone (Safari)** | Denetim Merkezi'nde **Dikey Yön Kilidi** kapalı olsun. Safari'de sayfa tam ekran olamaz: **Paylaş → Ana Ekrana Ekle** deyin ve oyunu ana ekrandaki **Şehirler** simgesinden açın; adres çubuğu olmadan açılır. |
+| **iPad (Safari)** | Önerilen: Panelin **Wi-Fi** QR koduyla açın, **Paylaş → Ana Ekrana Ekle** deyin ve oyunu ana ekrandaki **Şehirler** simgesinden açın: X tuşu ve adres çubuğu olmadan tam ekran. Wi-Fi linki sabit kalır; tünel linki her `npm run tunnel` açılışında değiştiği için ana ekran simgesi onunla eski adrese gider. Safari tam ekranı (başlangıç kartındaki kutu) sol üstte kapatılamayan bir X tuşu gösterir. |
 
 Ekranın kararmasını oyun kendisi engeller, ancak bu yalnızca `https` linkte (tünel) ya da ana ekran uygulamasında çalışır. Wi-Fi linkiyle açtıysanız yayın boyunca **otomatik kilidi kapatın** (iPhone: Ayarlar → Ekran ve Parlaklık → Otomatik Kilit → Hiçbir Zaman; Android: Ayarlar → Ekran → Ekran zaman aşımı).
 

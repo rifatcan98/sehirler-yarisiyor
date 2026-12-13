@@ -21,6 +21,7 @@ This roadmap outlines the completed milestones and planned work for future human
 - [x] Round timer (`3 dk` / `5 dk` / `10 dk` / `Sınırsız`) with `2x Altın Dakika` in the final 60 seconds and a `Tur Şampiyonu` overlay.
 - [x] Sabotage (`Fırtına`, `Meteor`) and `Kalkan` shield gifts, city mayors (`Belediye Başkanı`), team fire (`🔥 1.5x`), and the `KRİTİK FARK!` close-race banner.
 - [x] Viewer cities persist across rounds; gifts sent during the champion overlay are queued into the next round (`v1.1.2`).
+- [x] **Otomatik yeni tur:** optional auto mode that starts every new round's countdown by itself after the champion screen (`v1.11.0`).
 
 ---
 
@@ -30,7 +31,7 @@ This roadmap outlines the completed milestones and planned work for future human
 - [x] **Control Panel Security:** Control endpoints restricted to the streamer's PC, optional `ADMIN_TOKEN` for other devices, cross-site (CSRF) requests refused (`v1.2.0`).
 - [x] **OBS 1080×1920:** the 9:16 view scales to fill the whole OBS frame; transparent background fixed (`v1.3.0`).
 - [x] **Admin / Test Panel:** `/admin` testing cockpit with one-click scenarios, live preview and event log (`v1.4.0`).
-- [x] **Broadcast anywhere:** Cloudflare tunnel for TikTok LIVE Studio (`v1.5.0`), phone screen-share mode with QR link (`v1.6.0`), landscape for TikTok's mobile gaming LIVE (`v1.7.0`) and iPad (`v1.8.0`).
+- [x] **Broadcast anywhere:** Cloudflare tunnel for TikTok LIVE Studio (`v1.5.0`), phone screen-share mode with QR link (`v1.6.0`), landscape for TikTok's mobile gaming LIVE (`v1.7.0`) and iPad (`v1.8.0`); iPad without Safari's fixed fullscreen X (`v1.11.0`).
 - [x] **Audience screen:** admin "İzleyiciler & Yorumlar" view with everyone who entered, commented, liked or gifted, and the full live chat (`v1.8.0`).
 - [x] **Quality pass:** fixes from the external code & QA audit (`v1.8.1`), tests for the remaining audit gaps (`v1.8.2`), enforced CHANGELOG / version rules (`v1.8.3`), automated screen tests for every layout in CI (`v1.8.4`).
 - [ ] **Round History & Hall of Fame:** Store winning cities, MVP builders, and total houses across rounds with a dedicated post-round podium summary card.

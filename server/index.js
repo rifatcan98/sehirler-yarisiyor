@@ -419,8 +419,8 @@ export function createAppServer(options = {}) {
   });
 
   app.post('/api/game/timer', (req, res) => {
-    const { durationSec, running, finishNow } = req.body || {};
-    const result = engine.configureRoundTimer({ durationSec, running, finishNow });
+    const { durationSec, running, finishNow, autoRestart } = req.body || {};
+    const result = engine.configureRoundTimer({ durationSec, running, finishNow, autoRestart });
     res.json({
       ok: true,
       timer: engine.getTimerState(),
