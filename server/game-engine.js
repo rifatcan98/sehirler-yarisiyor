@@ -1304,8 +1304,11 @@ export class GameEngine extends EventEmitter {
       if (type === 'follow') v.follows += 1;
       if (type === 'share') v.shares += 1;
     });
-    // Likes that build nothing emit no public event; still save the log.
-    this.emit('state:changed');
+    // Likes that build nothing emit no other event: tell the admin panel
+    // (and the auto-save) that the audience log changed.
+    if (viewerEntry) {
+      this.emit('viewer:activity', { type, username: viewerEntry.username, count: socialUnits, timestamp: Date.now() });
+    }
     if (this.isIntermission()) return null;
 
     const cleanUsername = sanitizeUsername(username);

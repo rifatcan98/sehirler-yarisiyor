@@ -335,6 +335,12 @@ body[data-layout="9x16"] .stat-value,
   flex-shrink: 0;
 }
 
+/* Tabs inside a panel header: the header already pads and underlines. */
+.hud-panel-header > .hud-tabs {
+  padding: 0;
+  border-bottom: 0;
+}
+
 .hud-tab {
   flex: 1 1 0;
   min-height: 30px;
@@ -1180,7 +1186,7 @@ body[data-layout="9x16"] .stat-value,
 
 .stat-chip--timer.is-golden {
   background: rgba(224, 168, 46, 0.22);
-  border-color: var(--tier-4-gold, #e0a82e);
+  border-color: #e0a82e;
   box-shadow: 0 0 0 1px rgba(224, 168, 46, 0.45);
 }
 
@@ -1677,6 +1683,10 @@ body[data-phone-live="1"] .app-shell {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .close-race-dot {
+    animation: none;
+  }
+
   .phone-rotate__icon {
     animation: none;
     transform: rotate(90deg);

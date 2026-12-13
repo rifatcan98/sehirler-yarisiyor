@@ -67,12 +67,16 @@ const S = {
   sim: { enabled: false, speed: "normal" },
   tiktok: { state: "disconnected", message: "Bağlı değil" },
   players: [],
+  actorInfo: null,
   playersTotal: 0,
   actor: store.get("sy_admin_actor", ""),
   count: 1,
   search: "",
   testOnly: store.get("sy_admin_test_only", "0") === "1",
-  preview: store.get("sy_admin_preview", "9x16"),
+  // A stale or hand-edited value must not break the panel on load.
+  preview: ["9x16", "16x9", "off"].includes(store.get("sy_admin_preview", "9x16"))
+    ? store.get("sy_admin_preview", "9x16")
+    : "9x16",
   log: [],
   logSeq: 0,
   logPaused: false,
@@ -280,6 +284,13 @@ async function refreshPlayers() {
     if (S.testOnly) players = players.filter((p) => p.username.startsWith("test_"));
     S.players = players;
     S.playersTotal = res.total || 0;
+    // The selected viewer may be hidden by the filter ("Yalnızca test_"):
+    // look it up on its own so its team is still known.
+    S.actorInfo = null;
+    if (S.actor && !players.some((p) => p.username === S.actor)) {
+      const own = await getPlayers({ limit: 20, search: S.actor });
+      S.actorInfo = (own.players || []).find((p) => p.username === S.actor) || null;
+    }
   } catch {
     return;
   }
@@ -306,7 +317,10 @@ function renderViewers() {
 }
 
 function actorPlayer() {
-  return S.players.find((p) => p.username === S.actor) || null;
+  return (
+    S.players.find((p) => p.username === S.actor) ||
+    (S.actorInfo?.username === S.actor ? S.actorInfo : null)
+  );
 }
 
 function renderActor() {

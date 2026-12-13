@@ -1311,6 +1311,7 @@ describe('Audit fixes: hardening', () => {
     try {
       const changes = [];
       engine.on('state:changed', () => changes.push('changed'));
+      engine.on('viewer:activity', (e) => changes.push(e));
       engine.handleComment({ userId: 'u1', username: 'trabzonlu', text: 'Trabzon' });
       engine.handleGift({ userId: 'u1', username: 'trabzonlu', giftId: 'rose' });
       engine.finishRound();
@@ -1321,7 +1322,9 @@ describe('Audit fixes: hardening', () => {
       // A like from a viewer without a city is only logged, but still saved.
       changes.length = 0;
       engine.handleSocial({ type: 'like', userId: 'x', username: 'sehirsiz', count: 5 });
-      assert.ok(changes.length >= 1, 'audience log change must be saved');
+      assert.equal(changes.length, 1, 'audience log change must be saved');
+      assert.equal(changes[0].username, 'sehirsiz');
+      assert.equal(changes[0].type, 'like');
     } finally {
       engine.destroy();
     }

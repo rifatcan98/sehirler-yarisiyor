@@ -36,7 +36,8 @@ function clock(ts) {
 function avatar(v, large = false) {
   const cls = `avatar${large ? " avatar--lg" : ""}`;
   const url = typeof v?.avatarUrl === "string" && v.avatarUrl.startsWith("https://") ? v.avatarUrl : "";
-  const initial = esc(String(v?.nickname || v?.username || "?").trim().charAt(0) || "?");
+  // First character, not first UTF-16 unit: "🔥Ali" → "🔥".
+  const initial = esc(Array.from(String(v?.nickname || v?.username || "?").trim())[0] || "?");
   if (!url) return `<span class="${cls}" aria-hidden="true">${initial}</span>`;
   return `<img class="${cls}" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-initial="${initial}">`;
 }
@@ -75,12 +76,19 @@ export function initViewersView({ onActAs, onUnseenChange } = {}) {
     newIds: new Set(),
   };
 
+  // Only the newest request may render: an older, slower answer must not
+  // overwrite a newer filter or search.
+  let viewersSeq = 0;
+  let commentsSeq = 0;
+
   async function refreshViewers() {
+    const seq = ++viewersSeq;
     const params = new URLSearchParams({ limit: "500", filter: S.filter, sort: S.sort, search: S.search });
     try {
       const res = await fetch(`/api/viewers?${params}`);
-      if (!res.ok) return;
+      if (!res.ok || seq !== viewersSeq) return;
       const body = await res.json();
+      if (seq !== viewersSeq) return;
       S.viewers = body.viewers || [];
       S.counts = body.counts || {};
       S.totals = body.totals || {};
@@ -94,10 +102,16 @@ export function initViewersView({ onActAs, onUnseenChange } = {}) {
   }
 
   async function refreshComments() {
+    const seq = ++commentsSeq;
     try {
       const res = await fetch("/api/comments?limit=200");
-      if (!res.ok) return;
-      S.comments = (await res.json()).comments || [];
+      if (!res.ok || seq !== commentsSeq) return;
+      const fetched = (await res.json()).comments || [];
+      if (seq !== commentsSeq) return;
+      // Keep live comments that arrived while the request was in flight.
+      const newest = fetched.reduce((max, c) => Math.max(max, Number(c.id) || 0), 0);
+      const live = S.comments.filter((c) => (Number(c.id) || 0) > newest);
+      S.comments = [...live, ...fetched].slice(0, 300);
     } catch {
       return;
     }
@@ -152,7 +166,7 @@ export function initViewersView({ onActAs, onUnseenChange } = {}) {
           <td class="num">${fmt(v.likes)}</td>
           <td class="num">${v.gifts ? `${fmt(v.gifts)} <span class="hint">· ${fmt(v.coins)} jeton</span>` : "0"}</td>
           <td class="num">${fmt(v.houses)}</td>
-          <td class="vw-when" title="${esc(clock(v.lastActiveAt))}">${esc(relativeTime(v.lastActiveAt, now))}</td>
+          <td class="vw-when" title="${esc(clock(v.lastActiveAt))}" data-ts="${Number(v.lastActiveAt) || 0}">${esc(relativeTime(v.lastActiveAt, now))}</td>
           <td><div class="vw-last" title="${esc(v.lastComment || "")}">${v.lastComment ? esc(v.lastComment) : '<span class="hint">—</span>'}</div></td>
         </tr>`;
       })
@@ -192,13 +206,15 @@ export function initViewersView({ onActAs, onUnseenChange } = {}) {
       <ul class="vw-facts">
         <li>İlk görülme: ${esc(clock(v.firstSeenAt))}</li>
         <li>Yayına giriş: ${v.enteredAt ? `${esc(clock(v.enteredAt))} (${fmt(v.visits)} kez)` : "görülmedi"}</li>
-        <li>Son etkinlik: ${esc(relativeTime(v.lastActiveAt))}</li>
+        <li>Son etkinlik: <span data-ts="${Number(v.lastActiveAt) || 0}">${esc(relativeTime(v.lastActiveAt))}</span></li>
       </ul>
       <h3>Son yorumları</h3>
       ${
         mine.length
           ? `<ol class="chat">${mine.map((c) => chatItem(c, false)).join("")}</ol>`
-          : '<p class="hint">Yorum yok.</p>'
+          : v.lastComment
+            ? `<p>${esc(v.lastComment)} <span class="hint">(${esc(clock(v.lastCommentAt))})</span></p>`
+            : '<p class="hint">Yorum yok.</p>'
       }
       <div class="row">
         <button type="button" class="btn btn-primary" data-act-as="${esc(v.username)}">Bu izleyici olarak test et</button>
@@ -216,7 +232,8 @@ export function initViewersView({ onActAs, onUnseenChange } = {}) {
   }
 
   function renderChat() {
-    if (S.chatPaused) return;
+    // Hidden or paused: render when the view opens / resumes.
+    if (S.chatPaused || !S.visible) return;
     const list = S.comments.filter((c) =>
       S.chatFilter === "city" ? Boolean(c.cityName) : S.chatFilter === "other" ? !c.cityName : true
     );
@@ -279,6 +296,7 @@ export function initViewersView({ onActAs, onUnseenChange } = {}) {
   $("chat").addEventListener("click", (e) => {
     const b = e.target.closest("[data-user]");
     if (!b) return;
+    clearTimeout(searchTimer); // a pending search must not undo this
     S.search = "";
     $("vw-search").value = "";
     S.filter = "all";
@@ -334,12 +352,15 @@ export function initViewersView({ onActAs, onUnseenChange } = {}) {
     },
     true
   );
-  // Keeps "12 sn önce" fresh.
+  // Keeps "12 sn önce" fresh without rebuilding the table (keeps focus,
+  // does not re-request avatars).
   setInterval(() => {
-    if (S.visible) renderRows();
+    if (!S.visible) return;
+    const now = Date.now();
+    for (const el of document.querySelectorAll("#vw-rows [data-ts], #vw-detail [data-ts]")) {
+      el.textContent = relativeTime(Number(el.dataset.ts), now);
+    }
   }, 15000);
-
-  refreshComments();
 
   return {
     setVisible(visible) {
@@ -357,6 +378,7 @@ export function initViewersView({ onActAs, onUnseenChange } = {}) {
           S.comments.unshift(data);
           if (S.comments.length > 300) S.comments.length = 300;
           S.newIds.add(data.id);
+          if (S.newIds.size > 300) S.newIds.clear();
           renderChat();
           if (S.visible) {
             scheduleViewers();
@@ -365,6 +387,11 @@ export function initViewersView({ onActAs, onUnseenChange } = {}) {
           }
           break;
         case "state:sync":
+          // Also sent after a reconnect: fetch the comments we missed.
+          if (S.visible) refreshComments();
+          scheduleViewers();
+          break;
+        case "viewer:activity":
         case "viewer:enter":
         case "player:join":
         case "city:build":

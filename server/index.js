@@ -143,6 +143,11 @@ export function createAppServer(options = {}) {
     broadcast('viewer:enter', event);
   });
 
+  // A like / follow / share was logged (also when it built nothing).
+  engine.on('viewer:activity', (event) => {
+    broadcast('viewer:activity', event);
+  });
+
   engine.on('round:ended', (summary) => {
     broadcast('round:ended', summary);
   });
@@ -154,7 +159,7 @@ export function createAppServer(options = {}) {
   // Auto-save after every state change (throttled inside StateStore).
   if (store) {
     const markDirty = () => store.scheduleSave(() => engine.exportState());
-    for (const evt of ['player:join', 'city:build', 'city:sabotage', 'city:shield', 'round:ended', 'round:reset', 'chat:message', 'viewer:enter', 'state:changed']) {
+    for (const evt of ['player:join', 'city:build', 'city:sabotage', 'city:shield', 'round:ended', 'round:reset', 'chat:message', 'viewer:enter', 'viewer:activity', 'state:changed']) {
       engine.on(evt, markDirty);
     }
     // Timer ticks only save every 10 seconds of countdown.

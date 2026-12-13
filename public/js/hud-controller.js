@@ -14,7 +14,8 @@ function escapeHtml(value) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function formatNum(value) {
@@ -258,7 +259,7 @@ export class HudController {
     if (!listEl) return;
 
     if (active.length === 0) {
-      listEl.innerHTML = `<li class="leaderboard-empty">Henüz ev kurulmadı. Yoruma şehrini yaz, hediye ile başla!</li>`;
+      listEl.innerHTML = `<li class="leaderboard-empty empty-state">Henüz ev kurulmadı. Yoruma şehrini yaz, hediye ile başla!</li>`;
       this.prevCityRanks.clear();
       return;
     }
@@ -318,7 +319,7 @@ export class HudController {
 
     const active = (topBuilders || []).filter((b) => Number(b.housesBuilt ?? b.houses ?? 0) > 0).slice(0, 10);
     if (active.length === 0) {
-      listEl.innerHTML = `<li class="leaderboard-empty">İlk hediyeyi gönderen inşaatçı burada görünür!</li>`;
+      listEl.innerHTML = `<li class="leaderboard-empty empty-state">İlk hediyeyi gönderen inşaatçı burada görünür!</li>`;
       return;
     }
 

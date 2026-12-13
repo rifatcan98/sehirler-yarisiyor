@@ -316,7 +316,7 @@ export const TURKEY_PROVINCES = [
     "code": "30",
     "plateNumber": 30,
     "id": "hakkari",
-    "name": "Hakkâri",
+    "name": "Hakkari",
     "region": "dogu-anadolu",
     "cx": 952.14,
     "cy": 353.12,

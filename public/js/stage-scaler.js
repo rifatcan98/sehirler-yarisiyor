@@ -124,6 +124,10 @@ export function initStageScaler(appEl = document.getElementById("app")) {
   };
 
   window.addEventListener("resize", schedule);
+  // Phones: rotation and the browser bar showing/hiding do not always fire
+  // a window resize.
+  window.addEventListener("orientationchange", schedule);
+  window.visualViewport?.addEventListener("resize", schedule);
   // The layout toggle (16:9 ⇄ 9:16) only changes data-layout attributes.
   const observer = new MutationObserver(update);
   observer.observe(appEl, { attributes: true, attributeFilter: ["data-layout", "data-phone", "data-orient"] });
@@ -131,6 +135,8 @@ export function initStageScaler(appEl = document.getElementById("app")) {
 
   return () => {
     window.removeEventListener("resize", schedule);
+    window.removeEventListener("orientationchange", schedule);
+    window.visualViewport?.removeEventListener("resize", schedule);
     observer.disconnect();
     if (frame) window.cancelAnimationFrame(frame);
   };

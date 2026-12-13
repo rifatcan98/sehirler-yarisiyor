@@ -139,7 +139,8 @@ function bootstrap() {
           if (Array.isArray(data?.topBuilders)) hud.renderTopBuilders(data.topBuilders);
           if ("closeRace" in (data || {})) hud.updateCloseRace(data.closeRace);
           hud.prependActivity({ ...data, type: "city:sabotage" });
-          soundFx.playSabotage?.(Boolean(data?.blocked));
+          // A fizzled sabotage (no rival had houses) damaged nothing.
+          if (!data?.fizzled) soundFx.playSabotage?.(Boolean(data?.blocked));
           break;
 
         case "city:shield":

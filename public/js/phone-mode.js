@@ -114,7 +114,7 @@ function step(lead, rest) {
 }
 
 function buildRotatePrompt() {
-  return el("div", { className: "phone-rotate", attrs: { id: "phone-rotate", "aria-hidden": "true" } }, [
+  return el("div", { className: "phone-rotate", attrs: { id: "phone-rotate", role: "status" } }, [
     el("div", { className: "phone-rotate__icon", text: "📱" }),
     el("p", { className: "phone-rotate__title", text: "Telefonu yan çevirin" }),
     el("p", {

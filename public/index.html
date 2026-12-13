@@ -236,12 +236,7 @@
             role="img"
             aria-label="Türkiye 81 il canlı şehir yarışı haritası"
           >
-            <defs>
-              <filter id="turkey-coast-shadow" x="-5%" y="-5%" width="110%" height="115%">
-                <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#040a12" flood-opacity="0.52"/>
-              </filter>
-            </defs>
-            <g id="map-provinces" class="map-provinces" filter="url(#turkey-coast-shadow)"></g>
+            <g id="map-provinces" class="map-provinces"></g>
             <g id="map-ripples" class="map-ripples"></g>
             <g id="map-markers" class="map-markers"></g>
             <g id="map-labels" class="map-labels"></g>
@@ -439,7 +434,7 @@
                 spellcheck="false"
               >
               <button id="btn-tiktok-connect" type="submit" class="btn btn-primary btn-sm">Bağlan</button>
-              <button id="btn-tiktok-disconnect" type="button" class="btn btn-ghost btn-sm" hidden>Kes</button>
+              <button id="btn-tiktok-disconnect" type="button" class="btn btn-ghost btn-sm" disabled>Kes</button>
             </div>
             <p id="tiktok-drawer-status" class="form-hint" aria-live="polite">Bağlı değil — Demo Modu hazır.</p>
           </form>

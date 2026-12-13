@@ -194,10 +194,14 @@ export class StreamerPanel {
       const text = (this.el.inputSimCommentText?.value || "").trim();
       if (!text) return;
       try {
-        await this.wsClient.simulateComment({ username, text });
+        const res = await this.wsClient.simulateComment({ username, text });
+        if (res && res.matched === false) {
+          this.showNotice(res.message || "Yorumda geçerli bir il bulunamadı.", true);
+          return;
+        }
         if (this.el.inputSimCommentText) this.el.inputSimCommentText.value = "";
       } catch {
-        // ignore
+        // refused requests already show a notice
       }
     });
 
@@ -209,9 +213,10 @@ export class StreamerPanel {
       const repeatCount = Number(this.el.inputSimGiftCount?.value || 1);
       const cityCode = (this.el.inputSimGiftCity?.value || "").trim();
       try {
-        await this.wsClient.simulateGift({ username, giftId, repeatCount, cityCode });
-      } catch {
-        // ignore
+        const res = await this.wsClient.simulateGift({ username, giftId, repeatCount, cityCode });
+        if (res?.queued) this.showNotice("Tur arası: hediye sıraya alındı, yeni tur başlayınca işlenecek.");
+      } catch (err) {
+        if (err?.status === 400) this.showNotice(err.message || "Hediye işlenemedi.", true);
       }
     });
 
@@ -347,6 +352,9 @@ export class StreamerPanel {
       this.el.btnGameReset.textContent = "Sıfırlanıyor...";
       try {
         await this.wsClient.resetGame();
+      } catch (err) {
+        // 401/403 already show a notice (onControlDenied).
+        if (err?.status !== 401 && err?.status !== 403) this.showNotice("Tur sıfırlanamadı: sunucuya ulaşılamadı.", true);
       } finally {
         if (this.el.btnGameReset) this.el.btnGameReset.textContent = "Yeni Tur / Sıfırla";
       }
@@ -373,6 +381,8 @@ export class StreamerPanel {
     this.el.drawer?.classList.toggle("is-open", this.drawerOpen);
     this.el.backdrop?.classList.toggle("is-open", this.drawerOpen);
     this.el.btnDrawerToggle?.setAttribute("aria-expanded", String(this.drawerOpen));
+    this.el.fabDrawerToggle?.setAttribute("aria-expanded", String(this.drawerOpen));
+    this.el.drawer?.setAttribute("aria-hidden", String(!this.drawerOpen));
     if (this.drawerOpen) this.refreshPhoneLinks();
   }
 
@@ -474,6 +484,9 @@ export class StreamerPanel {
     // <html> paints the page canvas: it must follow the OBS background mode
     // too, otherwise "transparent" still shows the navy sea in OBS.
     document.documentElement.setAttribute("data-bg", this.config.bg);
+    // ...and the layout: the scaled 9:16 stage leaves <body> 0 px tall, so
+    // the letterbox around it is the <html> canvas.
+    document.documentElement.setAttribute("data-layout", this.config.layout);
 
     if (this.el.layoutToggleLabel) {
       this.el.layoutToggleLabel.textContent =
@@ -578,6 +591,7 @@ export class StreamerPanel {
     }
     if (this.el.btnBotToggle) {
       this.el.btnBotToggle.setAttribute("data-bot-enabled", String(this.botEnabled));
+      this.el.btnBotToggle.setAttribute("aria-pressed", String(this.botEnabled));
       this.el.btnBotToggle.classList.toggle("is-active", this.botEnabled);
       this.el.btnBotToggle.textContent = this.botEnabled
         ? "Demo Botu Durdur"
@@ -592,9 +606,7 @@ export class StreamerPanel {
     }
     const connected = tiktok.state === "connected";
     if (this.el.btnTikTokDisconnect) {
-      const canDisconnect = connected || tiktok.state === "connecting";
-      this.el.btnTikTokDisconnect.disabled = !canDisconnect;
-      this.el.btnTikTokDisconnect.hidden = !canDisconnect;
+      this.el.btnTikTokDisconnect.disabled = !connected && tiktok.state !== "connecting";
     }
     const statusMap = {
       connected: `@${tiktok.username} canlı yayınına bağlı.`,
