@@ -1291,3 +1291,39 @@ describe('Audit fixes: TikTokBridge ignores superseded connections', () => {
     assert.equal(bridge.getStatus().state, 'disconnected');
   });
 });
+
+describe('Audit fixes: hardening', () => {
+  it('GET /api/viewers?sort= ignores Object.prototype names instead of throwing', () => {
+    const engine = new GameEngine({});
+    engine.handleComment({ userId: 'a', username: 'ali', text: '34' });
+    engine.handleComment({ userId: 'b', username: 'veli', text: '06' });
+    for (const sort of ['hasOwnProperty', 'valueOf', 'toString', 'constructor', '__proto__']) {
+      assert.equal(engine.getViewers({ sort }).total, 2, sort);
+    }
+    assert.deepEqual(
+      engine.getViewers({ sort: 'name' }).viewers.map((v) => v.username),
+      ['ali', 'veli']
+    );
+  });
+
+  it('signals a save for gifts queued between rounds and for likes that build nothing', () => {
+    const engine = new GameEngine({ autoAdvanceDelayMs: 60_000 });
+    try {
+      const changes = [];
+      engine.on('state:changed', () => changes.push('changed'));
+      engine.handleComment({ userId: 'u1', username: 'trabzonlu', text: 'Trabzon' });
+      engine.handleGift({ userId: 'u1', username: 'trabzonlu', giftId: 'rose' });
+      engine.finishRound();
+      changes.length = 0;
+      assert.equal(engine.handleGift({ userId: 'u1', username: 'trabzonlu', giftId: 'doughnut' }).queued, true);
+      assert.equal(changes.length, 1, 'queued gift must be saved');
+
+      // A like from a viewer without a city is only logged, but still saved.
+      changes.length = 0;
+      engine.handleSocial({ type: 'like', userId: 'x', username: 'sehirsiz', count: 5 });
+      assert.ok(changes.length >= 1, 'audience log change must be saved');
+    } finally {
+      engine.destroy();
+    }
+  });
+});

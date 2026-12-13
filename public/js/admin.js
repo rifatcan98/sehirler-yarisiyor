@@ -448,7 +448,8 @@ async function leaderInfo() {
 async function ensureBoard() {
   const info = await leaderInfo();
   if (info.list.length >= 2) return info;
-  await SCENARIOS[0].run();
+  // By title, not index: the list order changes when scenarios are added.
+  await SCENARIOS.find((s) => s.title === "Dört şehirlik başlangıç").run();
   return leaderInfo();
 }
 

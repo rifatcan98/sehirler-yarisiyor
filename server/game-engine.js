@@ -254,13 +254,15 @@ export class GameEngine extends EventEmitter {
       }
       rows.push({ ...v, isTest, cityCode: city?.code || null, cityName: city?.name || null });
     }
-    const by = {
+    const sorts = {
       comments: (a, b) => b.comments - a.comments,
       likes: (a, b) => b.likes - a.likes,
       gifts: (a, b) => b.coins - a.coins || b.gifts - a.gifts,
       houses: (a, b) => b.houses - a.houses,
       name: (a, b) => a.username.localeCompare(b.username, 'tr')
-    }[sort];
+    };
+    // Own keys only: `sort` comes from the query string ("hasOwnProperty").
+    const by = typeof sort === 'string' && Object.hasOwn(sorts, sort) ? sorts[sort] : null;
     rows.sort((a, b) => (by ? by(a, b) : 0) || b.lastActiveAt - a.lastActiveAt);
     return { total: rows.length, counts, totals, viewers: rows.slice(0, max) };
   }
@@ -1002,6 +1004,8 @@ export class GameEngine extends EventEmitter {
     if (this.isIntermission()) {
       if (this._pendingGifts.length >= MAX_PENDING_GIFTS) return null;
       this._pendingGifts.push({ userId, username, nickname, avatarUrl, giftId, giftName, diamondCount, repeatCount, cityCode });
+      // No public event for a queued gift: tell the StateStore to save it.
+      this.emit('state:changed');
       return { queued: true, buildEvent: null, takeoverEvent: null };
     }
 
@@ -1278,6 +1282,8 @@ export class GameEngine extends EventEmitter {
       if (type === 'follow') v.follows += 1;
       if (type === 'share') v.shares += 1;
     });
+    // Likes that build nothing emit no public event; still save the log.
+    this.emit('state:changed');
     if (this.isIntermission()) return null;
 
     const cleanUsername = sanitizeUsername(username);
