@@ -22,7 +22,7 @@ jobs:
     name: Node.js tests
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: Checkout PR
@@ -47,3 +47,13 @@ jobs:
       # version over the target branch (PATCH / MINOR / MAJOR).
       - name: Check CHANGELOG entry and version bump
         run: node scripts/check-release.js "origin/${{ github.base_ref }}"
+
+      # Screen tests (tests/ui): every layout + the admin panel in a real
+      # headless Chromium. UI_TESTS_REQUIRED makes a missing browser a failure.
+      - name: Install Chromium for screen tests
+        run: npx playwright-core install --with-deps chromium
+
+      - name: Run screen tests
+        run: npm run test:ui
+        env:
+          UI_TESTS_REQUIRED: '1'

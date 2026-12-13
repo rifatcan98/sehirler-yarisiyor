@@ -19,6 +19,7 @@ Yeni sürüm: `vX.Y.Z`
 - [ ] `ROADMAP.md`: planlanan bir madde tamamlandıysa, eklendiyse ya da değiştiyse
 - [ ] `AGENTS.md`: REST / WebSocket sözleşmesi, dosya haritası ya da kurallar değiştiyse
 - [ ] `npm test` ve `npm run release:check` geçiyor
+- [ ] Ekranda görünen bir şey değiştiyse `npm run test:ui` geçiyor (yeni düzen / bileşen için test eklendi)
 
 ## Test
 

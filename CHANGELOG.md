@@ -13,6 +13,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Nothing is parked under `[Unreleased]`: the entry is written in the same PR as the change.
 
+## [1.8.4] - 2026-12-13
+
+_PR [#21](https://github.com/rifatcan98/sehirler-yarisiyor/pull/21)_
+
+### Added
+- **Automated screen tests (`tests/ui/screens.test.js`, `npm run test:ui`):** every broadcast layout (16:9 studio, OBS 9:16 1080×1920, 9:16 in a wide window, phone landscape and portrait after "Yayına Başla", iPad landscape) and the admin panel open in a real headless Chromium. Checked: no console errors or `[ws] … işlenirken hata` lines, all 81 provinces drawn, no `[hidden]` element shown, header / podium / gift strip / ticker / banners / champion card inside the stage and the screen (nothing cropped in OBS or on the phone), gift legend rows on one line, no overflowing gift chips, every class in the markup has a CSS rule (catches renamed selectors that leave a component unstyled), the takeover banner hides the close-race banner and both stay on stage, iPad shows "Nasıl oynanır?", and the admin scenarios run on an empty board. Each check was verified against the bugs fixed in `1.8.1` (double sound icon, wrapped gift row, overlapping banners, crashing scenarios, oversized banner, `.gift-chip` / `.takeover-*` class mismatches): all are caught.
+- **PR workflow runs the screen tests** (`.github/workflows/pr-tests.yml`): installs Chromium (`npx playwright-core install --with-deps chromium`) and runs `npm run test:ui` with `UI_TESTS_REQUIRED=1`, so a missing browser fails instead of skipping; a PR whose screens break is not auto-merged. Job timeout 10 → 15 min.
+- `playwright-core` `1.63.0` as a **dev dependency** (pure JS, downloads no browser on `npm install`). Locally the screen tests skip with a hint when no Chromium is installed (`npx playwright-core install chromium`, or `CHROMIUM_PATH`); `npm test` stays browser-free.
+
+### Docs
+- `AGENTS.md`: screen tests in the file map and §5, `npm run test:ui` required for UI changes, the dev dependency note in §2.1, the class allowlist rule. `README.md`: `npm run test:ui` in the developer commands and project tree. `ROADMAP.md`: quality pass lists `v1.8.4`. PR template: screen test checkbox.
+
 ## [1.8.3] - 2026-12-13
 
 _PR [#20](https://github.com/rifatcan98/sehirler-yarisiyor/pull/20)_

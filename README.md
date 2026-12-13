@@ -316,6 +316,8 @@ npm start      # Üretim sunucusunu başlatır (node server/index.js)
 npm run dev    # Dosya değişikliklerinde otomatik yeniden başlatır (node --watch)
 npm run tunnel # Sunucu + Cloudflare tüneli (TikTok LIVE Studio için https linki)
 npm test       # Dahili node --test test paketini çalıştırır
+npm run test:ui        # Otomatik ekran testleri: tüm yayın düzenleri + yönetici paneli gerçek tarayıcıda
+                       # (ilk seferde tarayıcı kurulumu: npx playwright-core install chromium)
 npm run release:check  # CHANGELOG ve sürüm numarası kurallarını kontrol eder
 ```
 
@@ -350,7 +352,8 @@ sehirler-yarisiyor/
 │   ├── tunnel.test.js            # Cloudflare tüneli yardımcıları
 │   ├── phone-mode.test.js        # Telefon sahnesi, QR kod, ağ linkleri
 │   ├── frontend-helpers.test.js  # Tarayıcı yardımcıları (Türkçe ek uyumu)
-│   └── release.test.js           # CHANGELOG ve sürüm kuralları
+│   ├── release.test.js           # CHANGELOG ve sürüm kuralları
+│   └── ui/screens.test.js        # Otomatik ekran testleri (hata, taşma, gizli öğe, bant çakışması)
 └── .github/                      # PR testleri, otomatik birleştirme, PR şablonu
 ```
 
@@ -371,6 +374,8 @@ Her PR (insan ya da yapay zekâ fark etmez) aşağıdakileri **aynı PR içinde*
 5. **`AGENTS.md`**: API / WebSocket sözleşmesi, dosya haritası ya da kurallar değiştiyse.
 
 `npm test` ve PR kontrolü (`npm run release:check`) bu kurallara uyulmazsa başarısız olur; testler geçmeyen PR otomatik birleştirilmez.
+
+Ekranda görünen bir şeyi (HTML, CSS, tarayıcı kodu) değiştiren her PR ayrıca **otomatik ekran testlerinden** (`npm run test:ui`) geçmelidir. Bu testler oyunu 16:9, OBS 9:16, telefon (yatay/dikey), iPad ve yönetici panelinde gerçek bir tarayıcıda açar; tarayıcı hatası, gizli olması gerekip görünen öğe, sahneden taşan bant ya da kart, üst üste binen bantlar ve stilsiz kalan bileşenler varsa PR birleştirilmez.
 
 ---
 

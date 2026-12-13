@@ -32,7 +32,7 @@ This roadmap outlines the completed milestones and planned work for future human
 - [x] **Admin / Test Panel:** `/admin` testing cockpit with one-click scenarios, live preview and event log (`v1.4.0`).
 - [x] **Broadcast anywhere:** Cloudflare tunnel for TikTok LIVE Studio (`v1.5.0`), phone screen-share mode with QR link (`v1.6.0`), landscape for TikTok's mobile gaming LIVE (`v1.7.0`) and iPad (`v1.8.0`).
 - [x] **Audience screen:** admin "İzleyiciler & Yorumlar" view with everyone who entered, commented, liked or gifted, and the full live chat (`v1.8.0`).
-- [x] **Quality pass:** fixes from the external code & QA audit (`v1.8.1`), tests for the remaining audit gaps (`v1.8.2`), enforced CHANGELOG / version rules (`v1.8.3`).
+- [x] **Quality pass:** fixes from the external code & QA audit (`v1.8.1`), tests for the remaining audit gaps (`v1.8.2`), enforced CHANGELOG / version rules (`v1.8.3`), automated screen tests for every layout in CI (`v1.8.4`).
 - [ ] **Round History & Hall of Fame:** Store winning cities, MVP builders, and total houses across rounds with a dedicated post-round podium summary card.
 - [ ] **Custom Gift Multiplier Presets:** Allow streamers to customize coin-to-house ratios and trigger manual "2x Altın Saat (Happy Hour)" bonus windows (beyond the automatic final-minute `Altın Dakika`) from the Streamer Panel.
 - [ ] **Streamer Config Export/Import:** Save and load OBS overlay preferences and custom gift tables as a single JSON file.
