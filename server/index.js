@@ -152,6 +152,17 @@ export function createAppServer(options = {}) {
     broadcast('viewer:activity', event);
   });
 
+  // "Şehrini yaz" call-outs for viewers without a city (onboarding.js shows
+  // them). One server timer, so every screen shows the same names.
+  engine.on('viewer:callout', (event) => {
+    broadcast('viewer:callout', event);
+  });
+  const calloutIntervalMs = Number.isFinite(Number(options.calloutIntervalMs))
+    ? Math.max(0, Number(options.calloutIntervalMs))
+    : 20_000;
+  const calloutTimer = calloutIntervalMs > 0 ? setInterval(() => engine.nextCityCallout(), calloutIntervalMs) : null;
+  calloutTimer?.unref?.();
+
   engine.on('round:ended', (summary) => {
     broadcast('round:ended', summary);
   });
@@ -163,7 +174,7 @@ export function createAppServer(options = {}) {
   // Auto-save after every state change (throttled inside StateStore).
   if (store) {
     const markDirty = () => store.scheduleSave(() => engine.exportState());
-    for (const evt of ['player:join', 'city:build', 'city:sabotage', 'city:shield', 'round:ended', 'round:reset', 'chat:message', 'viewer:enter', 'viewer:activity', 'state:changed']) {
+    for (const evt of ['player:join', 'city:build', 'city:sabotage', 'city:shield', 'round:ended', 'round:reset', 'chat:message', 'viewer:enter', 'viewer:activity', 'viewer:callout', 'state:changed']) {
       engine.on(evt, markDirty);
     }
     // Timer ticks only save every 10 seconds of countdown.
@@ -424,6 +435,7 @@ export function createAppServer(options = {}) {
   });
 
   async function close() {
+    if (calloutTimer) clearInterval(calloutTimer);
     store?.flush();
     engine.destroy();
     simulator.stop();

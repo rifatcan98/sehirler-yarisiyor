@@ -6,6 +6,7 @@ import {
   resolveCityCode
 } from './cities-data.js';
 import { GIFT_CATALOG, resolveGift, resolveBuildingTier } from './gift-catalog.js';
+import { isGameQuestion } from './chat-intents.js';
 
 export const CITY_LEVELS = Object.freeze([
   { level: 0, key: 'bos', label: 'Boş', minHouses: 0, buildingTier: null },
@@ -137,6 +138,14 @@ export class GameEngine extends EventEmitter {
     this.maxRecentComments = options.maxRecentComments ?? 300;
     this.commentSeq = 0;
 
+    // "Şehrini yaz" call-outs (nextCityCallout): viewers seen for at least
+    // calloutMinAgeMs, still active, without a city; each at most
+    // calloutMaxPerRound times per round, at most calloutMaxNames at once.
+    this.calloutMinAgeMs = options.calloutMinAgeMs ?? 60_000;
+    this.calloutActiveWithinMs = options.calloutActiveWithinMs ?? 5 * 60_000;
+    this.calloutMaxNames = options.calloutMaxNames ?? 3;
+    this.calloutMaxPerRound = options.calloutMaxPerRound ?? 2;
+
     this._initRoundState();
   }
 
@@ -213,6 +222,41 @@ export class GameEngine extends EventEmitter {
       timestamp: entry.enteredAt
     };
     this.emit('viewer:enter', event);
+    return event;
+  }
+
+  /**
+   * Picks viewers to call out on screen ("@zeynep, @mert: şehrinizi yazın!"):
+   * seen at least `calloutMinAgeMs` ago, active within
+   * `calloutActiveWithinMs`, without a city, called out fewer than
+   * `calloutMaxPerRound` times this round; viewers called out less often
+   * first, then the most recently active, at most `calloutMaxNames`. Emits
+   * `viewer:callout` and returns it, or null.
+   */
+  nextCityCallout(now = Date.now()) {
+    if (this.isIntermission()) return null;
+    const withCity = new Set();
+    for (const player of this.players.values()) withCity.add(usernameKey(player.username));
+    const eligible = [];
+    for (const [key, viewer] of this.viewers) {
+      if (now - viewer.lastActiveAt > this.calloutActiveWithinMs) continue;
+      if (withCity.has(key)) continue;
+      if (now - viewer.firstSeenAt < this.calloutMinAgeMs) continue;
+      const count = this.calloutCounts.get(key) || 0;
+      if (count >= this.calloutMaxPerRound) continue;
+      eligible.push({ key, viewer, count });
+    }
+    if (eligible.length === 0) return null;
+    // Fair rotation: names not called out yet first, then the most active.
+    eligible.sort((a, b) => a.count - b.count || b.viewer.lastActiveAt - a.viewer.lastActiveAt);
+    const picks = eligible.slice(0, this.calloutMaxNames).map(({ key, viewer }) => [key, viewer]);
+    for (const [key] of picks) this.calloutCounts.set(key, (this.calloutCounts.get(key) || 0) + 1);
+    const event = {
+      viewers: picks.map(([, v]) => ({ username: v.username, nickname: v.nickname })),
+      round: this.round,
+      timestamp: now
+    };
+    this.emit('viewer:callout', event);
     return event;
   }
 
@@ -317,6 +361,10 @@ export class GameEngine extends EventEmitter {
     // Per-round like/follow/share usage per viewer (`${type}:${userId}` -> count).
     /** @type {Map<string, number>} */
     this.socialUsage = new Map();
+
+    // Per-round "şehrini yaz" call-outs per viewer (username key -> count).
+    /** @type {Map<string, number>} */
+    this.calloutCounts = new Map();
 
     // Viewers keep their chosen city across rounds, so their gifts never get
     // auto-assigned to a random province after a round change.
@@ -905,8 +953,15 @@ export class GameEngine extends EventEmitter {
       cityName: matchedCity?.name || null,
       joinResult: !matchedCity ? 'none' : joinEvent?.unchanged ? 'same' : joinEvent?.switched ? 'switched' : 'joined',
       isTest: String(entry?.username || '').startsWith('test_'),
+      // Asks how the game works (answered on the overlay, onboarding.js).
+      isQuestion: !matchedCity && isGameQuestion(message),
       timestamp: Date.now()
     };
+    // The city the viewer plays for after this comment (also when the
+    // comment itself named no city).
+    const playerCity = this._cityOfUsername(comment.username);
+    comment.playerCityCode = playerCity?.code || null;
+    comment.playerCityName = playerCity?.name || null;
     this.recentComments.unshift(comment);
     if (this.recentComments.length > this.maxRecentComments) this.recentComments.length = this.maxRecentComments;
     this.emit('chat:message', comment);
@@ -1729,6 +1784,7 @@ export class GameEngine extends EventEmitter {
       cityBuilders,
       cities,
       socialUsage: Object.fromEntries(this.socialUsage),
+      calloutCounts: Object.fromEntries(this.calloutCounts),
       recentEvents: this.recentEvents.slice(),
       stats: { ...this.stats },
       pendingGifts: this._pendingGifts.slice(),
@@ -1818,6 +1874,9 @@ export class GameEngine extends EventEmitter {
     }
     for (const [key, value] of Object.entries(data.socialUsage || {})) {
       this.socialUsage.set(key, finiteOr(value, 0));
+    }
+    for (const [key, value] of Object.entries(data.calloutCounts || {})) {
+      this.calloutCounts.set(key, Math.max(0, finiteOr(value, 0)));
     }
 
     this.recentEvents = Array.isArray(data.recentEvents)

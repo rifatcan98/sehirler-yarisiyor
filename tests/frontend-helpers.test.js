@@ -60,8 +60,11 @@ describe('withDative(): Turkish dative suffix for city names (public/js/hud-cont
 import {
   HOW_TO_STEPS,
   HOW_TO_TIPS,
+  TOAST_KINDS,
   WelcomeQueue,
   displayName,
+  formatCallout,
+  formatQuestionAnswer,
   formatWelcome,
   isBoardEmpty
 } from '../public/js/onboarding.js';
@@ -158,5 +161,36 @@ describe('Onboarding: the rules on screen match the game', () => {
       all,
       new RegExp(`${TEAM_FIRE_WINDOW_MS / 1000} sn içinde ${TEAM_FIRE_MIN_PLAYERS} kişi aynı şehre hediye atarsa ${TEAM_FIRE_MULTIPLIER}x`)
     );
+  });
+});
+
+describe('Onboarding: answers to game questions and "şehrini yaz" call-outs', () => {
+  it('answers a question by name, without quoting the comment; uses the team when known', () => {
+    assert.deepEqual(formatQuestionAnswer({ username: 'zeynep_06', nickname: 'Zeynep' }), {
+      title: 'Zeynep, şöyle oynanır:',
+      text: '1️⃣ Yoruma şehrini yaz (İzmir, 34) · 2️⃣ Beğen · 3️⃣ Hediye gönder = ev'
+    });
+    assert.deepEqual(formatQuestionAnswer({ username: 'ali', city: 'Ankara' }), {
+      title: '@ali, Ankara takımındasın!',
+      text: "❤️ Beğen ve 🎁 hediye gönder: Ankara'ya ev kurulur"
+    });
+    assert.match(formatQuestionAnswer({ username: 'x', city: 'İzmir' }).text, /İzmir'e ev kurulur/, 'vowel harmony');
+    assert.equal(formatQuestionAnswer({ username: '' }), null);
+  });
+
+  it('calls out up to three viewers without a city', () => {
+    assert.deepEqual(formatCallout([{ username: 'mert', nickname: 'Mert' }]), {
+      title: 'Mert, şehrini yaz!',
+      text: '👉 Yoruma şehrini yaz (İzmir, 34), takımına katıl'
+    });
+    const many = formatCallout(['a', 'b', 'c', 'd'].map((u) => ({ username: u })));
+    assert.equal(many.title, '@a, @b, @c: şehrinizi yazın!');
+    assert.equal(formatCallout([]), null);
+    assert.equal(formatCallout(null), null);
+  });
+
+  it('a question is answered before welcomes, welcomes before call-outs', () => {
+    const order = Object.entries(TOAST_KINDS).sort((a, b) => a[1].priority - b[1].priority).map(([k]) => k);
+    assert.deepEqual(order, ['question', 'welcome', 'callout']);
   });
 });

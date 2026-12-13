@@ -13,6 +13,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Nothing is parked under `[Unreleased]`: the entry is written in the same PR as the change.
 
+## [1.10.0] - 2026-12-13
+
+_PR [#23](https://github.com/rifatcan98/sehirler-yarisiyor/pull/23)_
+
+### Added
+- **Answers to game questions on screen (ROADMAP Phase A):** comments that ask how the game works ("nasıl oynanıyor?", "ne yapıyoruz", "şehir nasıl seçilir?", "kuralları anlamadım", "hediye ne işe yarıyor?") get an answer at the top edge of the map, addressed to the viewer by name: "💬 Zeynep, şöyle oynanır: 1️⃣ Yoruma şehrini yaz (İzmir, 34) · 2️⃣ Beğen · 3️⃣ Hediye gönder = ev", or for a viewer who already has a team "Ali, İzmir takımındasın! ❤️ Beğen ve 🎁 hediye gönder: İzmir'e ev kurulur". The comment itself is never quoted; the "Nasıl oynanır?" card opens with it (at most once a minute); the same viewer is answered at most once per 5 minutes. Detection runs on the server (`server/chat-intents.js`, `isGameQuestion()`, Turkish matching through `normalizeTurkishText()`, deliberately conservative: "nasılsın", "ne güzel oyun", "oyun güzel mi?" or city names are not questions).
+- **"Şehrini yaz" call-outs (ROADMAP Phase A):** viewers who entered, commented or liked but have not picked a city after 60 seconds are named on screen: "📣 Zeynep, Mert: şehrinizi yazın! 👉 Yoruma şehrinizi yazın (İzmir, 34), takımınıza katılın". The server picks them every 20 seconds (`engine.nextCityCallout()`, WS `viewer:callout`, the same names on every screen): at most 3 names, each at most twice per round, viewers not named yet first, only viewers active in the last 5 minutes, never on the champion screen; the per-round counts are saved with the game.
+- **One notification slot with priorities** (`public/js/onboarding.js`): question answer › welcome › call-out, at most one notification per 8 seconds, each kind with its own icon and colour (💬 gold, 👋 teal, 📣 coral). While a notification is on screen the rules card moves to the bottom of the map, so the two never overlap.
+- `chat:message` / `GET /api/comments` entries carry `isQuestion` and the viewer's team after the comment (`playerCityCode`, `playerCityName`); `createAppServer({ calloutIntervalMs })` (`0` turns the timer off); engine options `calloutMinAgeMs`, `calloutActiveWithinMs`, `calloutMaxNames`, `calloutMaxPerRound`.
+- **Tests:** `isGameQuestion()` against 15 questions and 20 ordinary messages; `chat:message` fields; `nextCityCallout()` (60 s, max 3, twice per round, fair rotation, active only, joined viewers excluded, champion screen, persistence); the server timer broadcasts `viewer:callout`; answer / call-out texts and priorities; 6 new screen tests (answer and call-out inside the map, covering nothing, in every layout; the question also opens the rules card). The new screen test caught the long call-out overlapping the rules card in 9:16 before release.
+
+### Changed
+- The Streamer Panel button **Hoş geldin mesajları** is now **Karşılama bildirimleri** and `?welcome=0` switches off all three notifications (welcome, question answers, call-outs).
+
+### Docs
+- `README.md`: question answers and call-outs in "Yeni İzleyici Karşılama", panel button name. `ROADMAP.md`: Phase A complete (`v1.10.0`). `AGENTS.md`: `chat:message` fields, `viewer:callout`, `server/chat-intents.js`, call-out options and persistence, notification priorities.
+
 ## [1.9.0] - 2026-12-13
 
 _PR [#22](https://github.com/rifatcan98/sehirler-yarisiyor/pull/22)_

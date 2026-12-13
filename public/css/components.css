@@ -1270,6 +1270,17 @@ body[data-layout="9x16"] .stat-value,
   transform: translate(-50%, 0);
 }
 
+/* Toast kinds (onboarding.js): answer to a game question, "şehrini yaz". */
+.welcome-toast[data-kind="question"] {
+  background: rgba(36, 30, 12, 0.96);
+  border-color: var(--rank-gold);
+}
+
+.welcome-toast[data-kind="callout"] {
+  background: rgba(48, 22, 18, 0.96);
+  border-color: rgba(242, 148, 109, 0.85);
+}
+
 .welcome-toast__wave {
   font-size: 20px;
   line-height: 1;
@@ -1337,6 +1348,14 @@ body[data-layout="9x16"] .stat-value,
 .rules-card.is-visible {
   opacity: 1;
   transform: translate(-50%, -50%);
+}
+
+/* While a toast is on (top of the map), the rules card moves to the bottom
+   of the map so the two never overlap, whatever the text length. */
+.app-shell[data-welcome="1"] .rules-card {
+  top: auto;
+  bottom: 4px;
+  transform: translate(-50%, 0);
 }
 
 .rules-card__title {
