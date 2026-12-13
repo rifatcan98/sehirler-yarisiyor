@@ -13,6 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Nothing is parked under `[Unreleased]`: the entry is written in the same PR as the change.
 
+## [1.11.1] - 2026-12-13
+
+_PR [#25](https://github.com/rifatcan98/sehirler-yarisiyor/pull/25)_
+
+### Docs
+- `AGENTS.md`: new §0 "Starting a New Session": each feature / fix runs in its own chat session, so AGENTS.md is the project memory; a token-saving reading strategy, a step-by-step task checklist (latest `main`, `npm install`, `CHROMIUM_PATH` for screen tests in cloud sessions, version bump, docs, next PR number, release check, auto-merge) and the rule to record new learnings here. File map lists `CLAUDE.md`.
+- `CLAUDE.md` (new): imports `AGENTS.md`, so Claude Code loads the project rules in every new session.
+- `README.md`: contribution rules mention that every feature / fix gets a new session and that AGENTS.md is the shared memory.
+
 ## [1.11.0] - 2026-12-13
 
 _PR [#24](https://github.com/rifatcan98/sehirler-yarisiyor/pull/24)_

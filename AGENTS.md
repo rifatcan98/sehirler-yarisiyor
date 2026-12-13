@@ -4,6 +4,25 @@ This document equips future AI coding agents and human contributors with the exa
 
 ---
 
+## 0. Starting a New Session (read first)
+
+Every feature or fix is done in its **own new chat session**, which starts with no memory of earlier ones. This file is that memory: it is loaded automatically (`CLAUDE.md` imports it). Keep it current so the next session never has to rediscover anything.
+
+**To save tokens:** do not read the whole repository. Use §3 (file map) and §4 (contracts) to find the 1–3 files a task touches, then `grep` / read only those parts. `CHANGELOG.md` and `ROADMAP.md` are long; read only their top / the relevant section.
+
+**Checklist for every task:**
+1. `git fetch origin main` and start from the latest `main` (earlier sessions' PRs are auto-merged there; the new work goes on this session's `claude/...` branch).
+2. `npm install` if `node_modules/` is missing. For screen tests in a cloud session: `CHROMIUM_PATH=/opt/pw-browsers/chromium npm run test:ui` (no browser download needed).
+3. Make the change + tests (§5). `server/` changes → `tests/game-engine.test.js` (or the matching test file); `public/` changes → `npm run test:ui` must pass.
+4. Version bump (one step, §2.4): `npm version X.Y.Z --no-git-tag-version`. Current version: `package.json`.
+5. Docs in the same PR (§2.4 table): `CHANGELOG.md` always; `README.md` (Turkish, user-facing), `ROADMAP.md`, `AGENTS.md` when they apply. The CHANGELOG entry names the PR number: the next number after the highest open/merged PR (`gh api "repos/rifatcan98/sehirler-yarisiyor/pulls?state=all&per_page=1"`).
+6. `npm test` and `npm run release:check` pass → commit → push → PR to `main` (template: `.github/pull_request_template.md`, Turkish). PRs are squash-merged automatically when the checks pass, so push only finished work.
+7. **Learned something the next session must know** (a gotcha, a new rule, a new file, a new contract)? Write it here in the right section in the same PR. Short, factual, no history.
+
+**Conventions:** user-facing text (UI, README, PR template) is Turkish; code, comments, AGENTS.md, ROADMAP and CHANGELOG are English. Commit titles: `feat|fix|docs|test: … (vX.Y.Z)`.
+
+---
+
 ## 1. Project Overview
 
 **Şehirler Yarışıyor** is a real-time, zero-bundler interactive TikTok Live game built on Node.js (`>=20.0.0`, pure ESM) and vanilla browser ES Modules. Viewers join one of Turkey's 81 provinces via chat comments and send TikTok gifts to construct buildings (`kulube` → `ev` → `apartman` → `gokdelen` → `anit`), level up cities (`Boş` → `Köy` → `Kasaba` → `İlçe` → `Metropol` → `Başkent`), and trigger `#1` leadership takeovers on a live SVG map designed for desktop Studio (`16:9`), TikTok vertical broadcasts (`9:16`), and OBS Studio Browser Sources.
@@ -65,7 +84,8 @@ sehirler-yarisiyor/
 ├── TikTok-Studio-Baslat.bat      # Windows double-click launcher → npm run tunnel (CRLF)
 ├── TikTok-Studio-Baslat.command  # macOS double-click launcher → npm run tunnel (chmod +x)
 ├── README.md                     # Turkish user, Windows/macOS, and OBS setup guide
-├── AGENTS.md                     # This file
+├── AGENTS.md                     # This file (new sessions start at §0)
+├── CLAUDE.md                     # Imports AGENTS.md so Claude Code loads it in every session
 ├── ROADMAP.md                    # Completed & planned milestones (planned ones get a version when they ship)
 ├── CHANGELOG.md                  # One entry per PR / version (§2.4)
 ├── .github/
