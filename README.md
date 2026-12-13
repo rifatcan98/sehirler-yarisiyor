@@ -399,6 +399,8 @@ Her PR (insan ya da yapay zekâ fark etmez) aşağıdakileri **aynı PR içinde*
 4. **`ROADMAP.md`**: planlanan bir madde tamamlandıysa, eklendiyse ya da değiştiyse.
 5. **`AGENTS.md`**: API / WebSocket sözleşmesi, dosya haritası ya da kurallar değiştiyse.
 
+**Her özellik / düzeltme için yeni bir sohbet (Claude Code oturumu) açılır.** Yeni oturum önceki sohbetleri bilmez; proje hafızası [AGENTS.md](./AGENTS.md) dosyasıdır (`CLAUDE.md` onu her oturumda otomatik yükler, başlangıç listesi §0). Bir oturumda sonraki oturumların bilmesi gereken bir şey öğrenildiyse aynı PR'da AGENTS.md'ye yazılır.
+
 `npm test` ve PR kontrolü (`npm run release:check`) bu kurallara uyulmazsa başarısız olur; testler geçmeyen PR otomatik birleştirilmez.
 
 Ekranda görünen bir şeyi (HTML, CSS, tarayıcı kodu) değiştiren her PR ayrıca **otomatik ekran testlerinden** (`npm run test:ui`) geçmelidir. Bu testler oyunu 16:9, OBS 9:16, telefon (yatay/dikey), iPad ve yönetici panelinde gerçek bir tarayıcıda açar; tarayıcı hatası, gizli olması gerekip görünen öğe, sahneden taşan bant ya da kart, üst üste binen bantlar ve stilsiz kalan bileşenler varsa PR birleştirilmez.
