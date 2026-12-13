@@ -181,6 +181,15 @@ function bootstrap() {
           onboarding.handleViewerEnter(data);
           break;
 
+        // Game questions get an on-screen answer; viewers without a city a call-out.
+        case "chat:message":
+          onboarding.handleChatMessage(data);
+          break;
+
+        case "viewer:callout":
+          onboarding.handleCallout(data);
+          break;
+
         case "round:ended":
           hud.showRoundChampion(data);
           soundFx.playTakeover();

@@ -15,6 +15,7 @@ import {
 import { resolveGift } from '../server/gift-catalog.js';
 import { GameEngine, getCityLevel } from '../server/game-engine.js';
 import { DemoSimulator, FEATURED_CITY_COMMENTS, MAX_SIM_VIEWERS, WEIGHTED_GIFTS } from '../server/simulator.js';
+import { isGameQuestion } from '../server/chat-intents.js';
 import { TikTokBridge } from '../server/tiktok-bridge.js';
 import { createAppServer, normalizePublicUrl } from '../server/index.js';
 import { StateStore } from '../server/state-store.js';
@@ -1558,6 +1559,107 @@ describe('Audit test gaps: aliased viewers, persistence, demo bot', () => {
     } finally {
       sim.stop();
       engine.destroy();
+    }
+  });
+});
+
+describe('Newcomer onboarding: game questions and "şehrini yaz" call-outs', () => {
+  it('isGameQuestion: spots "how do I play" comments, ignores normal chat', () => {
+    const questions = [
+      'Nasıl oynanıyor?', 'nasıl oynanır', 'NE YAPIYORUZ', 'ne yapmam lazım', 'şehir nasıl seçilir?',
+      'nasıl katılıyoruz', 'bu oyun ne ya', 'bu ne', 'kuralları anlamadım', 'oyun nasıl',
+      'hediye ne işe yarıyor?', 'takıma nasıl katılırım', 'ev nasıl kurulur', 'beğenince ne oluyor?', 'kurallar ne'
+    ];
+    const chat = [
+      'İzmir', '34', '!katil 34', 'nasılsın', 'ne güzel oyun', 'oyun çok güzel', 'bunu çok isterim',
+      'şehrim kazanacak!', 'ne haber', 'kim kazanır?', 'bu ne güzel', '34 yaşındayım', 'Ankara hadi',
+      'harika yayın', 'ne zaman bitiyor', 'oyun güzel mi?', 'nasıl gidiyor', '', null, 'x'.repeat(200) + ' nasıl oynanır'
+    ];
+    assert.deepEqual(questions.filter((t) => !isGameQuestion(t)), [], 'missed questions');
+    assert.deepEqual(chat.filter((t) => isGameQuestion(t)), [], 'normal chat taken for a question');
+  });
+
+  it('chat:message says whether it is a question and which city the viewer plays for', () => {
+    const engine = new GameEngine({});
+    const messages = [];
+    engine.on('chat:message', (m) => messages.push(m));
+    engine.handleComment({ username: 'yeni', text: 'nasıl oynanıyor?' });
+    engine.handleComment({ username: 'ali', text: 'İzmir' });
+    engine.handleComment({ username: 'ali', text: 'ne yapıyoruz şimdi' });
+    assert.deepEqual(
+      messages.map((m) => [m.username, m.isQuestion, m.playerCityName]),
+      [['yeni', true, null], ['ali', false, 'İzmir'], ['ali', true, 'İzmir']]
+    );
+    assert.equal(engine.getRecentComments()[0].isQuestion, true, '/api/comments carries it too');
+  });
+
+  it('nextCityCallout: viewers without a city after 60 s, max 3, twice per round, active only', () => {
+    const engine = new GameEngine({ autoAdvanceDelayMs: 60_000 });
+    try {
+      const events = [];
+      engine.on('viewer:callout', (e) => events.push(e));
+      const t0 = Date.now();
+      for (const name of ['zeynep', 'mert', 'ece', 'can']) engine.handleViewerEnter({ username: name });
+      engine.handleComment({ username: 'ali', text: 'İzmir' }); // has a city: never called out
+      assert.equal(engine.nextCityCallout(t0 + 30_000), null, 'not before 60 s');
+
+      const first = engine.nextCityCallout(t0 + 61_000);
+      assert.equal(first.viewers.length, 3, 'at most 3 names');
+      assert.ok(!first.viewers.some((v) => v.username === 'ali'));
+      const second = engine.nextCityCallout(t0 + 62_000);
+      const third = engine.nextCityCallout(t0 + 63_000);
+      const counts = {};
+      for (const e of [first, second, third].filter(Boolean)) for (const v of e.viewers) counts[v.username] = (counts[v.username] || 0) + 1;
+      assert.ok(Object.values(counts).every((n) => n <= 2), 'each name at most twice per round');
+      assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 8, '4 viewers × 2');
+      assert.ok(second.viewers.some((v) => !first.viewers.some((f) => f.username === v.username)), 'the 4th viewer is named in the 2nd call-out (fair rotation)');
+      assert.equal(engine.nextCityCallout(t0 + 64_000), null, 'everyone called out twice');
+      assert.equal(events.length, 3, 'emits viewer:callout');
+
+      // Joining a city removes the viewer; long-inactive viewers are skipped.
+      engine.resetRound();
+      engine.handleComment({ username: 'zeynep', text: 'Ankara' });
+      const fresh = engine.nextCityCallout(t0 + 65_000);
+      assert.ok(!fresh.viewers.some((v) => v.username === 'zeynep'), 'zeynep joined Ankara');
+      assert.equal(engine.nextCityCallout(t0 + 10 * 60_000), null, 'nobody active in the last 5 min');
+
+      // Persisted: a restart does not call the same viewers out again.
+      const restored = new GameEngine({});
+      restored.importState(JSON.parse(JSON.stringify(engine.exportState())));
+      assert.deepEqual(Object.fromEntries(restored.calloutCounts), Object.fromEntries(engine.calloutCounts));
+      restored.destroy();
+
+      engine.finishRound();
+      assert.equal(engine.nextCityCallout(t0 + 66_000), null, 'no call-outs on the champion screen');
+    } finally {
+      engine.destroy();
+    }
+  });
+
+  it('the server sends viewer:callout to every screen on a timer', async () => {
+    const instance = createAppServer({ calloutIntervalMs: 60, engine: new GameEngine({ calloutMinAgeMs: 0 }) });
+    try {
+      await new Promise((resolve) => instance.server.listen(0, '127.0.0.1', resolve));
+      const base = `http://127.0.0.1:${instance.server.address().port}`;
+      const ws = new WebSocket(base.replace('http', 'ws'));
+      const frames = [];
+      ws.on('message', (raw) => frames.push(JSON.parse(String(raw))));
+      await new Promise((resolve, reject) => {
+        ws.once('open', resolve);
+        ws.once('error', reject);
+      });
+      await fetch(`${base}/api/simulate/enter`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: 'sehirsiz_selin', nickname: 'Selin' })
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const callout = frames.find((f) => f.type === 'viewer:callout');
+      assert.ok(callout, 'viewer:callout broadcast');
+      assert.deepEqual(callout.data.viewers, [{ username: 'sehirsiz_selin', nickname: 'Selin' }]);
+      ws.close();
+    } finally {
+      await instance.close();
     }
   });
 });

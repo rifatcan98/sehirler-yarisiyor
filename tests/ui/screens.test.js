@@ -13,6 +13,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAppServer } from '../../server/index.js';
+import { GameEngine } from '../../server/game-engine.js';
 
 const REQUIRED = process.env.UI_TESTS_REQUIRED === '1';
 
@@ -80,8 +81,8 @@ async function launchBrowser() {
   }
 }
 
-async function startServer() {
-  const instance = createAppServer();
+async function startServer(options = {}) {
+  const instance = createAppServer(options);
   await new Promise((resolve) => instance.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${instance.server.address().port}`;
   const post = async (url, body = {}) => {
@@ -200,6 +201,7 @@ describe('Ekran testleri: yayın düzenleri ve yönetici paneli (tests/ui)', () 
   let game = null;
   let admin = null;
   let fresh = null; // empty board: the rules card is on
+  let chatty = null; // game questions and call-outs (call-outs triggered by the test)
 
   before(async () => {
     browser = await launchBrowser();
@@ -207,6 +209,9 @@ describe('Ekran testleri: yayın düzenleri ve yönetici paneli (tests/ui)', () 
     game = await startServer();
     admin = await startServer();
     fresh = await startServer();
+    chatty = await startServer({ calloutIntervalMs: 0, engine: new GameEngine({ calloutMinAgeMs: 0 }) });
+    await chatty.post('/api/simulate/comment', { username: 'ali', text: 'İzmir' });
+    await chatty.post('/api/simulate/gift', { username: 'ali', giftId: 'rose' });
     // A board with a leader, a city with many houses and a 3rd city.
     for (const [username, text] of [['ali', '!katil 34'], ['veli', 'Ankara'], ['ayse', 'Hakkari']]) {
       await game.post('/api/simulate/comment', { username, text });
@@ -221,6 +226,7 @@ describe('Ekran testleri: yayın düzenleri ve yönetici paneli (tests/ui)', () 
     await game?.instance.close();
     await admin?.instance.close();
     await fresh?.instance.close();
+    await chatty?.instance.close();
   });
 
   for (const layout of LAYOUTS) {
@@ -332,6 +338,41 @@ describe('Ekran testleri: yayın düzenleri ve yönetici paneli (tests/ui)', () 
           if (r.rules) assert.equal(overlaps(r.rules, cover), false, `kurallar kartı ${name} üstüne binmiyor`);
         }
         assert.deepEqual((await inspect(page)).outside, [], 'sahnenin dışına taşan öğe');
+        assert.deepEqual(errors, [], 'tarayıcı hatası');
+      } finally {
+        await close();
+      }
+    });
+  }
+
+  for (const layout of LAYOUTS) {
+    it(`${layout.name}: oyun sorusuna cevap ve "şehrini yaz" çağrısı haritada, hiçbir şeyi kapatmadan`, async (t) => {
+      if (!browser) return t.skip(NO_BROWSER);
+      const { page, errors, close } = await openPage(browser, chatty.base, layout.path, layout);
+      try {
+        if (layout.phone) await page.click('#phone-start-button');
+        // QA handle: no 8 s gap between toasts in the test.
+        await page.evaluate(() => {
+          window.__sehirlerApp.onboarding.timing.welcomeMinIntervalMs = 0;
+        });
+        const tag = layout.name.replace(/\W+/g, '').slice(0, 10);
+        const toast = async (kind) => {
+          await page.waitForSelector(`.welcome-toast[data-kind="${kind}"].is-visible`, { timeout: 6000 });
+          await page.waitForTimeout(350);
+          const r = await onboardingRects(page);
+          assert.ok(inside(r.toast, r.map), `${kind}: haritanın içinde`);
+          for (const { name, r: cover } of r.covers) assert.equal(overlaps(r.toast, cover), false, `${kind}: ${name} üstüne binmiyor`);
+          if (r.rules) assert.equal(overlaps(r.toast, r.rules), false, `${kind}: kurallar kartının üstüne binmiyor`);
+          await page.evaluate(() => window.__sehirlerApp.onboarding._hideWelcome());
+          return r.toastText;
+        };
+
+        await chatty.post('/api/simulate/comment', { username: `soru_${tag}`, nickname: 'Zeynep', text: 'nasıl oynanıyor?' });
+        assert.equal(await toast('question'), '💬 Zeynep, şöyle oynanır: 1️⃣ Yoruma şehrini yaz (İzmir, 34) · 2️⃣ Beğen · 3️⃣ Hediye gönder = ev');
+        if (!layout.tall) assert.ok((await onboardingRects(page)).rules, 'soru kurallar kartını da açar');
+
+        chatty.instance.engine.nextCityCallout(Date.now() + 1000);
+        assert.match(await toast('callout'), /^📣 .*şehri(ni|nizi) yaz/);
         assert.deepEqual(errors, [], 'tarayıcı hatası');
       } finally {
         await close();

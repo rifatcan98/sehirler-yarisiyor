@@ -3,13 +3,18 @@
  *  - "Nasıl oynanır?" rules card over the map: always while the board is
  *    empty, then every few minutes for a few seconds;
  *  - rotating how-to lines in the tickers (16:9 join pill, 9:16 ticker);
- *  - welcome toast when viewers enter the LIVE (`viewer:enter`), batched
- *    and rate-limited, sharing the banner slot with the close-race banner.
+ *  - one toast at the top edge of the map, by priority:
+ *    1. answer to a game question (`chat:message` with `isQuestion`),
+ *    2. welcome for viewers entering the LIVE (`viewer:enter`, batched),
+ *    3. "şehrini yaz" call-out for viewers without a city (`viewer:callout`).
+ *    At most one toast per `welcomeMinIntervalMs`; a takeover alert wins.
  *
- * Everything happens on our own overlay: nothing is posted to TikTok.
- * The pure helpers (rules, WelcomeQueue, formatWelcome) touch no DOM at
- * import time and are covered by tests/frontend-helpers.test.js.
+ * Everything happens on our own overlay: nothing is posted to TikTok, and
+ * a viewer's comment is never quoted (only their name is shown).
+ * The pure helpers (rules, WelcomeQueue, format*) touch no DOM at import
+ * time and are covered by tests/frontend-helpers.test.js.
  */
+import { withDative } from "./hud-controller.js";
 
 /** The game rules, one source for the rules card and the iPad how-to card. */
 export const HOW_TO_STEPS = Object.freeze([
@@ -32,11 +37,14 @@ export const HOW_TO_TIPS = Object.freeze([
 
 export const DEFAULT_ONBOARDING_TIMING = Object.freeze({
   welcomeGatherMs: 1500, // wait a moment so viewers entering together are greeted together
-  welcomeMinIntervalMs: 8000, // at most one welcome toast per 8 s
+  welcomeMinIntervalMs: 8000, // at most one toast (answer / welcome / call-out) per 8 s
   welcomeVisibleMs: 5000,
   welcomeRepeatAfterMs: 10 * 60 * 1000, // greet the same viewer again after 10 min
   welcomeMaxNames: 2, // "Hoş geldiniz @ali, @ece ve 3 kişi daha!"
   welcomeMaxPending: 50,
+  questionRepeatAfterMs: 5 * 60 * 1000, // answer the same viewer again after 5 min
+  rulesAfterQuestionMs: 60 * 1000, // a question also shows the rules card (at most once a minute)
+  calloutMaxAgeMs: 30 * 1000, // drop a call-out that waited longer than this
   rulesEveryMs: 3 * 60 * 1000, // rules card every 3 min once the game runs
   rulesVisibleMs: 12000,
   ctaTipEveryMs: 8000, // 16:9 join pill rotates its line
@@ -123,6 +131,34 @@ export function formatWelcome(batch, maxNames = DEFAULT_ONBOARDING_TIMING.welcom
   };
 }
 
+/**
+ * Answer to a game question, addressed to the viewer (their comment is not
+ * quoted). `viewer`: `{ username, nickname, city }` (city = their team).
+ */
+export function formatQuestionAnswer(viewer) {
+  const name = displayName(viewer);
+  if (!name) return null;
+  return viewer.city
+    ? { title: `${name}, ${viewer.city} takımındasın!`, text: `❤️ Beğen ve 🎁 hediye gönder: ${withDative(viewer.city)} ev kurulur` }
+    : { title: `${name}, şöyle oynanır:`, text: "1️⃣ Yoruma şehrini yaz (İzmir, 34) · 2️⃣ Beğen · 3️⃣ Hediye gönder = ev" };
+}
+
+/** "Şehrini yaz" call-out for viewers who have no city yet (max 3 names). */
+export function formatCallout(viewers, maxNames = 3) {
+  const names = (Array.isArray(viewers) ? viewers : []).map(displayName).filter(Boolean).slice(0, maxNames);
+  if (names.length === 0) return null;
+  return names.length === 1
+    ? { title: `${names[0]}, şehrini yaz!`, text: "👉 Yoruma şehrini yaz (İzmir, 34), takımına katıl" }
+    : { title: `${names.join(", ")}: şehrinizi yazın!`, text: "👉 Yoruma şehrinizi yazın (İzmir, 34), takımınıza katılın" };
+}
+
+/** Toast kinds: icon and priority (lower = first). */
+export const TOAST_KINDS = Object.freeze({
+  question: Object.freeze({ icon: "💬", priority: 1 }),
+  welcome: Object.freeze({ icon: "👋", priority: 2 }),
+  callout: Object.freeze({ icon: "📣", priority: 3 }),
+});
+
 /** Empty board = no city has a house yet (start of a round). */
 export function isBoardEmpty(state) {
   const top = Array.isArray(state?.topCities) ? state.topCities : [];
@@ -137,6 +173,10 @@ export class Onboarding {
     this.timing = { ...DEFAULT_ONBOARDING_TIMING, ...timing };
     this.options = { welcome: Boolean(welcome), howto: Boolean(howto) };
     this.queue = new WelcomeQueue(this.timing);
+    this.pendingQuestion = null; // latest unanswered game question
+    this.pendingCallout = null; // latest "şehrini yaz" call-out
+    this.answeredAt = new Map(); // username key → last answer time
+    this.lastRulesShownAt = -Infinity;
     this.boardEmpty = true;
     this.rulesTimer = null;
     this.rulesHideTimer = null;
@@ -155,6 +195,7 @@ export class Onboarding {
       welcome: document.getElementById("welcome-toast"),
       welcomeTitle: document.getElementById("welcome-toast-title"),
       welcomeText: document.getElementById("welcome-toast-text"),
+      welcomeIcon: document.querySelector("#welcome-toast .welcome-toast__wave"),
       takeover: document.getElementById("takeover-banner"),
       champion: document.getElementById("champion-overlay"),
       ctaText: document.getElementById("join-cta-text"),
@@ -190,6 +231,30 @@ export class Onboarding {
   handleViewerEnter(event) {
     if (!this.options.welcome) return;
     if (this.queue.add(event, Date.now())) this._scheduleWelcome(this.timing.welcomeGatherMs);
+  }
+
+  /** `chat:message`: answers comments the server marked as game questions. */
+  handleChatMessage(message) {
+    if (!this.options.welcome || !message?.isQuestion) return;
+    const username = String(message.username || "").trim();
+    if (!username) return;
+    const key = username.toLocaleLowerCase("tr-TR").replace(/ı/g, "i");
+    const now = Date.now();
+    const last = this.answeredAt.get(key);
+    if (last !== undefined && now - last < this.timing.questionRepeatAfterMs) return;
+    this.answeredAt.set(key, now);
+    if (this.answeredAt.size > 2000) this.answeredAt.delete(this.answeredAt.keys().next().value);
+    this.pendingQuestion = { username, nickname: message.nickname || "", city: message.playerCityName || null };
+    // The rules card answers in full (not more than once a minute).
+    if (now - this.lastRulesShownAt >= this.timing.rulesAfterQuestionMs) this._showRulesBriefly();
+    this._scheduleWelcome(0);
+  }
+
+  /** `viewer:callout`: viewers who have not picked a city yet. */
+  handleCallout(event) {
+    if (!this.options.welcome || !Array.isArray(event?.viewers) || event.viewers.length === 0) return;
+    this.pendingCallout = { viewers: event.viewers, at: Date.now() };
+    this._scheduleWelcome(0);
   }
 
   // ----- rules card -------------------------------------------------------
@@ -251,6 +316,7 @@ export class Onboarding {
   _showRulesBriefly() {
     if (!this.options.howto || this.boardEmpty) return;
     if (this.el.champion && !this.el.champion.hidden) return;
+    this.lastRulesShownAt = Date.now();
     this._setRulesVisible(true);
     clearTimeout(this.rulesHideTimer);
     this.rulesHideTimer = setTimeout(() => this._setRulesVisible(false), this.timing.rulesVisibleMs);
@@ -280,7 +346,35 @@ export class Onboarding {
     }, this.timing.tickerTipVisibleMs);
   }
 
-  // ----- welcome toast ----------------------------------------------------
+  // ----- toast (answer / welcome / call-out) -----------------------------
+
+  _hasPendingToast() {
+    return Boolean(this.pendingQuestion || this.queue.pending.length > 0 || this.pendingCallout);
+  }
+
+  /** The next toast by priority: question answer, welcome, call-out. */
+  _nextToast(now) {
+    if (this.pendingQuestion) {
+      const message = formatQuestionAnswer(this.pendingQuestion);
+      this.pendingQuestion = null;
+      if (message) {
+        this.queue.lastShownAt = now;
+        return { kind: "question", ...message };
+      }
+    }
+    const welcome = formatWelcome(this.queue.next(now), this.timing.welcomeMaxNames);
+    if (welcome) return { kind: "welcome", ...welcome };
+    if (this.pendingCallout) {
+      const { viewers, at } = this.pendingCallout;
+      this.pendingCallout = null;
+      const message = now - at <= this.timing.calloutMaxAgeMs ? formatCallout(viewers) : null;
+      if (message) {
+        this.queue.lastShownAt = now;
+        return { kind: "callout", ...message };
+      }
+    }
+    return null;
+  }
 
   _scheduleWelcome(delay) {
     if (this.welcomeTimer) return;
@@ -299,11 +393,13 @@ export class Onboarding {
     const now = Date.now();
     const wait = Math.max(0, this.queue.lastShownAt + this.timing.welcomeMinIntervalMs - now);
     if (busy || wait > 0) {
-      if (this.queue.pending.length > 0) this._scheduleWelcome(Math.max(wait, 1000));
+      if (this._hasPendingToast()) this._scheduleWelcome(Math.max(wait, 1000));
       return;
     }
-    const message = formatWelcome(this.queue.next(now), this.timing.welcomeMaxNames);
+    const message = this._nextToast(now);
     if (!message) return;
+    this.el.welcome.dataset.kind = message.kind;
+    if (this.el.welcomeIcon) this.el.welcomeIcon.textContent = TOAST_KINDS[message.kind].icon;
     this.el.welcomeTitle.textContent = message.title;
     this.el.welcomeText.textContent = message.text;
     this.el.welcome.hidden = false;
@@ -319,7 +415,7 @@ export class Onboarding {
     this.el.welcome.classList.remove("is-visible");
     this.el.welcome.hidden = true;
     this.el.app?.removeAttribute("data-welcome");
-    if (this.queue.pending.length > 0) this._scheduleWelcome(1000);
+    if (this._hasPendingToast()) this._scheduleWelcome(1000);
   }
 
   // ----- options ----------------------------------------------------------
@@ -343,6 +439,8 @@ export class Onboarding {
       clearTimeout(this.welcomeTimer);
       this.welcomeTimer = null;
       this.queue.pending.length = 0;
+      this.pendingQuestion = null;
+      this.pendingCallout = null;
       this._hideWelcome();
     }
     this.el.app?.setAttribute("data-howto", this.options.howto ? "1" : "0");

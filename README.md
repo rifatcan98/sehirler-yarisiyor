@@ -179,7 +179,7 @@ Eğer `git pull` yaptığınızda güncellemeler gelmiyorsa:
 | `sound` | `0`, `1` | `1` olduğunda Web Audio ses efektlerini başlangıçta aktif eder |
 | `phone` | `0`, `1` | `1` olduğunda **telefon yayın modu**: kontroller gizli, ekranın tamamını doldurur; varsayılan **yatay** (TikTok oyun modu) (bkz. Telefondan Yayın) |
 | `orient` | `landscape` (varsayılan), `portrait` | Yalnızca `phone=1` ile: `portrait` dikey 9:16 telefon yayını |
-| `welcome` | `1` (varsayılan), `0` | `0` olduğunda yayına girenlere **hoş geldin** bildirimi gösterilmez |
+| `welcome` | `1` (varsayılan), `0` | `0` olduğunda **karşılama bildirimleri** (hoş geldin, oyun sorusuna cevap, "şehrini yaz" çağrısı) gösterilmez |
 | `howto` | `1` (varsayılan), `0` | `0` olduğunda **"Nasıl oynanır?"** kurallar kartı ve dönen kural satırları gösterilmez |
 
 ---
@@ -197,7 +197,10 @@ Canlı yayını ilk kez açan izleyici, yayıncı kuralları tekrar tekrar anlat
   Harita boşken (tur başında) kart sürekli görünür; ilk ev kurulunca kaybolur ve sonra **3 dakikada bir 12 saniye** geri gelir. Şampiyon ekranında gösterilmez. iPad'de sağ sütundaki kalıcı "Nasıl oynanır?" kartı aynı kuralları gösterir.
 - **Dönen kural satırları:** 16:9'da alttaki **KATIL** bandı 8 saniyede bir sıradaki kuralı gösterir (beğeni, hediye değerleri, takip/paylaşım, sabotaj ve kalkan, altın dakika, takım ateşi). 9:16'da alt bant 30 saniyede bir 7 saniyeliğine bir kural gösterir, sonra canlı akışa döner; yeni bir olay gelirse olay öncelikli.
 - **Hoş geldin bildirimi:** Yayına giren izleyiciye haritanın üst kenarında **"👋 Hoş geldin Ali! 👉 Şehrini yorumlara yaz, takımına katıl"**. Aynı anda girenler tek bildirimde selamlanır (**"Hoş geldiniz Ali, Ece ve 3 kişi daha!"**); en fazla 8 saniyede bir bildirim çıkar, aynı kişi 10 dakika içinde tekrar selamlanmaz. Şehri olan izleyiciye **"Tekrar hoş geldin! İzmir takımı seni bekliyor"** denir. Bildirim ilk 3 kartını, hediye şeridini ve alt bandı kapatmaz; liderlik değişince hemen çekilir.
-- **Açma / kapatma:** Yayıncı Paneli → **Yeni izleyici karşılama** bölümündeki **Hoş geldin mesajları** ve **Kurallar kartı** düğmeleri (bu tarayıcıda hatırlanır). OBS ve telefon için linke `&welcome=0` ve/veya `&howto=0` ekleyin; panelden kapattığınızda kopyalanan OBS linkine kendiliğinden eklenir.
+- **Oyun sorusuna cevap:** "Nasıl oynanıyor?", "ne yapıyoruz", "şehir nasıl seçilir?", "kuralları anlamadım" gibi yorumlar yapan izleyiciye adıyla cevap verilir: **"💬 Zeynep, şöyle oynanır: 1️⃣ Yoruma şehrini yaz (İzmir, 34) · 2️⃣ Beğen · 3️⃣ Hediye gönder = ev"**. Şehri olan izleyiciye: **"Ali, İzmir takımındasın! Beğen ve hediye gönder: İzmir'e ev kurulur"**. Yorumun kendisi ekrana yazılmaz, yalnızca ad görünür; "Nasıl oynanır?" kartı da açılır. Aynı kişiye 5 dakikada en fazla bir cevap verilir. "Nasılsın", "ne güzel oyun" gibi sohbetler soru sayılmaz.
+- **"Şehrini yaz" çağrısı:** Yayına girip, yorum yapıp ya da beğenip 60 saniye içinde şehir seçmeyen izleyicilerin adı ekranda çağrılır: **"📣 Zeynep, Mert: şehrinizi yazın! 👉 Yoruma şehrinizi yazın (İzmir, 34), takımınıza katılın"**. 20 saniyede bir en fazla 3 isim; her isim bir turda en fazla 2 kez; henüz çağrılmamış olanlar önce; yalnızca son 5 dakikada etkin olanlar; şampiyon ekranında yok.
+- **Öncelik:** Bildirimler aynı yerde sırayla çıkar: soru cevabı › hoş geldin › "şehrini yaz" çağrısı; en fazla 8 saniyede bir. Her türün kendi simgesi ve rengi var (💬 altın, 👋 yeşil, 📣 turuncu). Bildirim görünürken "Nasıl oynanır?" kartı haritanın altına kayar, ikisi üst üste binmez.
+- **Açma / kapatma:** Yayıncı Paneli → **Yeni izleyici karşılama** bölümündeki **Karşılama bildirimleri** (hoş geldin, soru cevabı ve "şehrini yaz" çağrısı) ve **Kurallar kartı** düğmeleri (bu tarayıcıda hatırlanır). OBS ve telefon için linke `&welcome=0` ve/veya `&howto=0` ekleyin; panelden kapattığınızda kopyalanan OBS linkine kendiliğinden eklenir.
 
 ---
 
@@ -354,6 +357,7 @@ sehirler-yarisiyor/
 │   ├── state-store.js    # data/state.json otomatik kayıt (atomik yazma)
 │   ├── security.js       # Kontrol paneli erişim koruması (yerel / ADMIN_TOKEN / CSRF)
 │   ├── network.js        # Telefon linkleri (aynı Wi-Fi adresleri, GET /api/network)
+│   ├── chat-intents.js   # Oyun sorusu algılama ("nasıl oynanır?" → ekranda cevap)
 │   └── simulator.js      # Türkçe demo botu ve hız profilleri
 ├── scripts/
 │   ├── tunnel.js         # npm run tunnel: cloudflared indir/başlat, TikTok LIVE Studio linki

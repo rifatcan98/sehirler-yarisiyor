@@ -47,12 +47,12 @@ Goal: someone who opens the LIVE for the first time understands the game within 
 
 Data we already have: `viewer:enter` (someone entered the LIVE), `chat:message` (every comment, with or without a city), likes from viewers without a city, and the per-viewer audience log (`GET /api/viewers`).
 
-### Phase A — On-screen guidance (overlay only)
+### Phase A — On-screen guidance (overlay only) — completed (`v1.9.0`, `v1.10.0`)
 - [x] **Welcome toast:** when a viewer enters (`viewer:enter`), a small "Hoş geldin @ali! Şehrini yorumlara yaz 👉" card slides in at the top of the map. Batched and rate-limited (e.g. "Hoş geldiniz @ali, @ece ve 3 kişi daha!", at most one toast per 8 s), never covering the TikTok safe zones; can be turned off in the Streamer Panel (`v1.9.0`).
 - [x] **Rotating how-to:** the ticker shows a short how-to line every ~30 s on every layout ("1️⃣ Şehrini yaz · 2️⃣ Beğen = +1 ev · 3️⃣ Hediye = ev"); the iPad landscape layout already has a permanent "Nasıl oynanır?" card (`v1.9.0`).
 - [x] **"Nasıl oynanır?" rules card:** the four rules (write your city, like, gift, win) over the map in every layout; always on an empty board, then every 3 minutes for 12 s; `?howto=0` / panel toggle (`v1.9.0`).
-- [ ] **"Şehrini yaz" call-outs:** viewers who entered or liked but have not picked a city after ~60 s appear in a rotating strip ("@zeynep, @mert: şehrinizi yazın, takımınıza katılın!"), max 3 names at a time, each name at most twice per round.
-- [ ] **Question bubble:** comments that look like a question about the game ("nasıl oynanır", "ne yapıyoruz", "şehir nasıl seçilir", ending with "?") get an on-screen answer bubble addressed to that viewer. Turkish matching through `normalizeTurkishText()`; never quotes arbitrary text beyond the username.
+- [x] **"Şehrini yaz" call-outs:** viewers who entered or liked but have not picked a city after ~60 s appear in a rotating strip ("@zeynep, @mert: şehrinizi yazın, takımınıza katılın!"), max 3 names at a time, each name at most twice per round (`v1.10.0`: server-picked every 20 s, `viewer:callout`, fair rotation).
+- [x] **Question bubble:** comments that look like a question about the game ("nasıl oynanır", "ne yapıyoruz", "şehir nasıl seçilir", ending with "?") get an on-screen answer bubble addressed to that viewer. Turkish matching through `normalizeTurkishText()`; never quotes arbitrary text beyond the username (`v1.10.0`: `server/chat-intents.js`, opens the rules card too).
 
 ### Phase B — Streamer tools (admin panel)
 - [ ] **Pinned-comment text:** a ready-to-copy rules comment ("📍 Şehrini yorumlara yaz → takımına katıl! ❤️ İlk beğeni +1 ev · 🎁 Hediye = ev") that the streamer posts and pins **manually** in TikTok.
