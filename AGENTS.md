@@ -14,7 +14,7 @@ This document equips future AI coding agents and human contributors with the exa
 
 ### 2.1 Cross-Platform (Windows 10/11 + macOS)
 1. **Pure ESM (`"type": "module"`), Node `>=20.0.0`:** Never mix CommonJS `require()` into `server/` or `tests/`.
-2. **Zero Native C++ Dependencies:** Keep `package.json` strictly pure-JS (`express`, `ws`, `tiktok-live-connector`). Never introduce `node-gyp`, `canvas`, `sharp`, `better-sqlite3`, or platform-specific bundler binaries.
+2. **Zero Native C++ Dependencies:** Keep `package.json` strictly pure-JS (`express`, `ws`, `tiktok-live-connector`). Never introduce `node-gyp`, `canvas`, `sharp`, `better-sqlite3`, or platform-specific bundler binaries. The only dev dependency is `playwright-core` (pure JS, downloads no browser on `npm install`) for the screen tests; Chromium is installed separately and only where screen tests run.
 3. **Pure Node npm Scripts:** Never use bash-only syntax (`rm -rf`, `export FOO=1`, `NODE_ENV=... cmd`) in `package.json`. Keep `start`, `dev`, and `test` runnable in Windows PowerShell, Command Prompt, and macOS zsh.
 4. **Safe Path Handling:** Always construct filesystem paths with `path.join(...)` / `path.resolve(...)` and `fileURLToPath(import.meta.url)`.
 5. **Line Endings:** Enforce LF (`\n`) via `.gitattributes` and `.editorconfig`.
@@ -60,7 +60,7 @@ sehirler-yarisiyor/
 ├── .editorconfig                 # UTF-8, LF, 2-space indentation
 ├── .gitattributes                # Cross-platform LF normalization
 ├── .gitignore                    # Node/OS ignore rules
-├── package.json                  # Pure ESM, Node >=20, 3 pure-JS deps
+├── package.json                  # Pure ESM, Node >=20, 3 pure-JS deps (+ playwright-core dev dep for screen tests)
 ├── TikTok-Studio-Baslat.bat      # Windows double-click launcher → npm run tunnel (CRLF)
 ├── TikTok-Studio-Baslat.command  # macOS double-click launcher → npm run tunnel (chmod +x)
 ├── README.md                     # Turkish user, Windows/macOS, and OBS setup guide
@@ -68,7 +68,7 @@ sehirler-yarisiyor/
 ├── ROADMAP.md                    # Completed & planned milestones (planned ones get a version when they ship)
 ├── CHANGELOG.md                  # One entry per PR / version (§2.4)
 ├── .github/
-│   ├── workflows/pr-tests.yml    # PRs: npm test + release check (version bump over main)
+│   ├── workflows/pr-tests.yml    # PRs: npm test + release check (version bump over main) + screen tests
 │   ├── workflows/auto-merge.yml  # Squash-merges a PR whose tests passed
 │   └── pull_request_template.md  # Version + documentation checklist (§2.4)
 ├── server/
@@ -90,7 +90,8 @@ sehirler-yarisiyor/
 │   ├── phone-mode.test.js        # phone stage math, QR encoder, LAN links, /api/network, manifest
 │   ├── tiktok-bridge-v3.test.js  # TikTokBridge with real tiktok-live-proto/v3 messages (chat, likes, gifts → engine)
 │   ├── frontend-helpers.test.js  # Browser helpers importable in Node (withDative vowel harmony for all 81 cities)
-│   └── release.test.js           # §2.4 rules: CHANGELOG, package.json, package-lock.json and server version agree
+│   ├── release.test.js           # §2.4 rules: CHANGELOG, package.json, package-lock.json and server version agree
+│   └── ui/screens.test.js        # npm run test:ui: every layout + admin in headless Chromium (errors, hidden, cropping, banners, CSS classes)
 └── public/
     ├── index.html                # Semantic HTML5 shell & DOM contract
     ├── admin.html                # Admin / Test Panel served at GET /admin
@@ -218,6 +219,10 @@ For streakable TikTok gifts (`giftType === 1`), `TikTokBridge.processGiftPayload
 # Run all unit & HTTP/WS integration tests (uses PORT=0)
 npm test
 
+# Screen tests: every layout + the admin panel in headless Chromium (playwright-core).
+# One-time browser install: npx playwright-core install chromium  (or set CHROMIUM_PATH)
+npm run test:ui
+
 # CHANGELOG / version rules (§2.4); the PR workflow adds the comparison with main
 npm run release:check
 node scripts/check-release.js origin/main
@@ -226,7 +231,12 @@ node scripts/check-release.js origin/main
 npm start
 ```
 
-Before every push: `npm test` passes, the CHANGELOG entry and version bump are in place, and README / ROADMAP / AGENTS.md are updated where §2.4 requires it.
+Before every push: `npm test` passes, the CHANGELOG entry and version bump are in place, and README / ROADMAP / AGENTS.md are updated where §2.4 requires it. **Any change to `public/` (HTML, CSS, browser JS) must also pass `npm run test:ui`**; the PR workflow runs it with `UI_TESTS_REQUIRED=1` and blocks the auto-merge on failure.
+
+Screen test rules (`tests/ui/screens.test.js`):
+- A new layout, overlay or panel gets a case there (layout list, overlay selectors or its own `it`).
+- Every class used in the markup needs a CSS rule; a class that is only a JS hook (or deliberately unstyled) goes on `CLASSES_WITHOUT_CSS` with a comment.
+- Never weaken a check to make a failing screen pass: fix the screen.
 
 When modifying `server/cities-data.js`, `server/game-engine.js`, or `server/tiktok-bridge.js`, always add or update corresponding assertions in `tests/game-engine.test.js` and confirm `npm test` passes with zero failures.
 

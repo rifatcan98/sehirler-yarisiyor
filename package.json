@@ -1,6 +1,6 @@
 {
   "name": "sehirler-yarisiyor",
-  "version": "1.8.3",
+  "version": "1.8.4",
   "description": "TikTok Live interaktif Türkiye haritası oyunu — izleyiciler yorumla şehir seçer, hediye ile ev inşa eder.",
   "type": "module",
   "main": "server/index.js",
@@ -11,6 +11,7 @@
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
     "test": "node --test tests/*.test.js",
+    "test:ui": "node --test tests/ui/*.test.js",
     "tunnel": "node scripts/tunnel.js",
     "release:check": "node scripts/check-release.js"
   },
@@ -27,5 +28,8 @@
     "express": "^5.3.0",
     "tiktok-live-connector": "^2.6.0",
     "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "playwright-core": "1.63.0"
   }
 }
