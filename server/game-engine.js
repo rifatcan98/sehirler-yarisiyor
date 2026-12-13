@@ -842,6 +842,10 @@ export class GameEngine extends EventEmitter {
         };
       }
       this.currentLeaderCode = newLeader.code;
+    } else {
+      // Every city is back at 0 (sabotage): the next first house is a fresh
+      // lead, not a takeover from an empty city.
+      this.currentLeaderCode = null;
     }
 
     return takeoverEvent;
@@ -1010,11 +1014,6 @@ export class GameEngine extends EventEmitter {
     const gift = resolveGift({ giftId, giftName, diamondCount });
     const action = gift.action || 'build';
 
-    // Auto-start round timer on first gift if configured with a duration
-    if (this.roundDurationSec > 0 && !this.roundTimerRunning && this.roundRemainingSec > 0) {
-      this._startTimerInterval();
-    }
-
     // For build/shield gifts an explicit cityCode is the sender's city; for
     // sabotage gifts it is the attack target, never the sender's own team.
     const explicitCityCode = resolveCityCode(cityCode);
@@ -1036,6 +1035,12 @@ export class GameEngine extends EventEmitter {
       // A viewer without a team who attacks a city is never auto-assigned to it.
       senderCityCode = this._pickAutoAssignCityCode(action === 'sabotage' ? explicitCityCode : null);
       autoAssigned = true;
+    }
+
+    // Auto-start the round timer on the first gift the game accepts (an
+    // ignored gift from a viewer without a team must not start it).
+    if (this.roundDurationSec > 0 && !this.roundTimerRunning && this.roundRemainingSec > 0) {
+      this._startTimerInterval();
     }
 
     if (!existingPlayer) {

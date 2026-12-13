@@ -1,6 +1,7 @@
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { EventEmitter } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
@@ -1189,5 +1190,104 @@ describe('Audience log for the admin panel (viewers & comments)', () => {
     } finally {
       await instance.close();
     }
+  });
+});
+
+describe('Audit fixes: chat matching & round logic', () => {
+  it('never reads a plate from a command word without ! or / ("il 1. sırada")', () => {
+    assert.equal(matchCityFromComment('şehir 10 numara'), null);
+    assert.equal(matchCityFromComment('il 1. sırada'), null);
+    assert.equal(matchCityFromComment('katil 34 olsun'), null);
+    // City names after a bare command word still work, as do prefixed plates.
+    assert.equal(matchCityFromComment('şehir ankara')?.code, '06');
+    assert.equal(matchCityFromComment('!şehir 10')?.code, '10');
+    assert.equal(matchCityFromComment('/il 1')?.code, '01');
+  });
+
+  it('forgets the leader when every city is back at 0 (no fake takeover)', () => {
+    const engine = new GameEngine({ autoAdvanceDelayMs: 0 });
+    engine.handleComment({ userId: 'i1', username: 'ist_fan', text: 'İstanbul' });
+    engine.handleComment({ userId: 'a1', username: 'ank_fan', text: 'Ankara' });
+    engine.handleGift({ userId: 'i1', username: 'ist_fan', giftId: 'rose', repeatCount: 3 });
+    const storm = engine.handleGift({ userId: 'a1', username: 'ank_fan', giftId: 'storm' });
+    assert.equal(storm.sabotageEvent.cityCode, '34');
+    assert.equal(engine.getSnapshot().cities['34'].houses, 0);
+    const build = engine.handleGift({ userId: 'a1', username: 'ank_fan', giftId: 'rose' });
+    assert.equal(build.takeoverEvent, null);
+    assert.equal(engine.getSnapshot().leaderCode, '06');
+  });
+
+  it('an ignored gift (autoAssignOnGift: false) does not start the round timer', () => {
+    const engine = new GameEngine({ autoAssignOnGift: false, roundDurationSec: 300 });
+    try {
+      assert.equal(engine.handleGift({ userId: 'z', username: 'yabanci', giftId: 'rose' }), null);
+      assert.equal(engine.roundTimerRunning, false);
+    } finally {
+      engine.destroy?.();
+    }
+  });
+});
+
+describe('Audit fixes: TikTokBridge ignores superseded connections', () => {
+  // connect() awaits disconnect() before it creates the connection.
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const chat = (text, handle = 'eski_izleyici') => ({ comment: text, user: { uniqueId: handle, userId: '7' } });
+
+  function fakeBridge() {
+    const conns = [];
+    class FakeConnection extends EventEmitter {
+      constructor(username) {
+        super();
+        this.username = username;
+        this.disconnected = false;
+        this.ready = new Promise((resolve, reject) => {
+          this.resolve = resolve;
+          this.reject = reject;
+        });
+        conns.push(this);
+      }
+      connect() {
+        return this.ready;
+      }
+      async disconnect() {
+        this.disconnected = true;
+      }
+    }
+    return { conns, bridge: new TikTokBridge({ logger: null, ConnectionClass: FakeConnection }) };
+  }
+
+  it('a slow earlier connect does not overwrite the newer connection', async () => {
+    const { conns, bridge } = fakeBridge();
+    const first = bridge.connect('ilk_yayinci');
+    await tick();
+    const second = bridge.connect('ikinci_yayinci');
+    await tick();
+    conns[1].resolve({ roomId: '2' });
+    await second;
+    conns[0].resolve({ roomId: '1' });
+    await assert.rejects(first);
+    assert.equal(bridge.getStatus().state, 'connected');
+    assert.equal(bridge.getStatus().username, 'ikinci_yayinci');
+    assert.equal(bridge.getStatus().roomId, '2');
+    assert.equal(conns[0].disconnected, true);
+  });
+
+  it('events and errors from a disconnected connection are dropped', async () => {
+    const { conns, bridge } = fakeBridge();
+    const comments = [];
+    bridge.on('comment', (c) => comments.push(c));
+    const pending = bridge.connect('yayinci');
+    await tick();
+    conns[0].resolve({ roomId: '1' });
+    await pending;
+    conns[0].emit('chat', chat('İzmir'));
+    assert.equal(comments.length, 1);
+
+    await bridge.disconnect();
+    conns[0].emit('chat', chat('Ankara'));
+    conns[0].emit('error', new Error('eski bağlantı hatası'));
+    conns[0].emit('streamEnd');
+    assert.equal(comments.length, 1);
+    assert.equal(bridge.getStatus().state, 'disconnected');
   });
 });

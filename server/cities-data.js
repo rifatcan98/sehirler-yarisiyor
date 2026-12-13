@@ -194,6 +194,7 @@ export function matchCityFromComment(rawText) {
   if (!trimmed) return null;
 
   // 1. Explicit command (!katil / !katıl / !sehir / !şehir / !il / !join / !city)
+  const hasCommandPrefix = /^[!/]/.test(trimmed);
   const cmdMatch = normalizeTurkishText(trimmed.replace(/^[!/]+/, '')).match(JOIN_COMMAND_REGEX);
   if (cmdMatch) {
     const normalizedArg = cmdMatch[1];
@@ -201,9 +202,11 @@ export function matchCityFromComment(rawText) {
     if (direct) return direct;
 
     const cmdTokens = normalizedArg.split(' ').filter(Boolean);
-    // A plate code is only accepted as the first argument ("!katil 34 hadi"),
-    // never as a random number later in the sentence.
-    const firstTokenPlate = normalizePlateCode(cmdTokens[0]);
+    // A plate code is only accepted as the first argument of a prefixed
+    // command ("!katil 34 hadi"): never later in the sentence, and never
+    // after a bare word, since "il" / "şehir" are everyday Turkish
+    // ("il 1. sırada", "şehir 10 numara").
+    const firstTokenPlate = hasCommandPrefix ? normalizePlateCode(cmdTokens[0]) : null;
     if (firstTokenPlate) {
       return CITIES_BY_CODE.get(firstTokenPlate);
     }
