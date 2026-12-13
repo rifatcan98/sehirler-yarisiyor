@@ -145,7 +145,9 @@ function inspect(page) {
       '.takeover-banner.is-visible',
       '.close-race-banner',
       '.howto-card',
-      '.champion-card'
+      '.champion-card',
+      '.welcome-toast.is-visible',
+      '.rules-card.is-visible'
     ];
     const outside = [];
     for (const sel of overlays) {
@@ -197,12 +199,14 @@ describe('Ekran testleri: yayın düzenleri ve yönetici paneli (tests/ui)', () 
   let browser = null;
   let game = null;
   let admin = null;
+  let fresh = null; // empty board: the rules card is on
 
   before(async () => {
     browser = await launchBrowser();
     if (!browser) return;
     game = await startServer();
     admin = await startServer();
+    fresh = await startServer();
     // A board with a leader, a city with many houses and a 3rd city.
     for (const [username, text] of [['ali', '!katil 34'], ['veli', 'Ankara'], ['ayse', 'Hakkari']]) {
       await game.post('/api/simulate/comment', { username, text });
@@ -216,6 +220,7 @@ describe('Ekran testleri: yayın düzenleri ve yönetici paneli (tests/ui)', () 
     await browser?.close();
     await game?.instance.close();
     await admin?.instance.close();
+    await fresh?.instance.close();
   });
 
   for (const layout of LAYOUTS) {
@@ -274,6 +279,93 @@ describe('Ekran testleri: yayın düzenleri ve yönetici paneli (tests/ui)', () 
       assert.deepEqual(errors, [], 'tarayıcı hatası');
     } finally {
       await close();
+    }
+  });
+
+  /** Rects of the onboarding parts and what they could cover, in page px. */
+  const onboardingRects = (page) =>
+    page.evaluate(() => {
+      const rect = (el) => {
+        if (!el) return null;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return null;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
+      };
+      return {
+        map: rect(document.querySelector('.map-canvas-wrap')),
+        rules: document.getElementById('rules-card').classList.contains('is-visible') ? rect(document.getElementById('rules-card')) : null,
+        toast: rect(document.querySelector('.welcome-toast.is-visible')),
+        toastText: document.getElementById('welcome-toast').textContent.replace(/\s+/g, ' ').trim(),
+        covers: [...document.querySelectorAll('.podium-card, .broadcast-header, .gift-strip-compact, .ticker-bar-compact')]
+          .map((el) => ({ name: el.className.split(' ')[0], r: rect(el) }))
+          .filter((x) => x.r),
+        ctaText: document.getElementById('join-cta-text')?.textContent || ''
+      };
+    });
+  const inside = (a, b) => a.left >= b.left - 1 && a.top >= b.top - 1 && a.right <= b.right + 1 && a.bottom <= b.bottom + 1;
+  const overlaps = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+
+  for (const layout of LAYOUTS) {
+    it(`${layout.name}: boş haritada "Nasıl oynanır?" kartı ve hoş geldin bildirimi, hiçbir şeyi kapatmadan`, async (t) => {
+      if (!browser) return t.skip(NO_BROWSER);
+      const { page, errors, close } = await openPage(browser, fresh.base, layout.path, layout);
+      try {
+        if (layout.phone) await page.click('#phone-start-button');
+        const tag = layout.name.replace(/\W+/g, '').slice(0, 12);
+        await fresh.post('/api/simulate/enter', { username: `ali_${tag}`, nickname: 'Ali' });
+        await fresh.post('/api/simulate/enter', { username: `ece_${tag}`, nickname: 'Ece' });
+        await page.waitForSelector('.welcome-toast.is-visible', { timeout: 6000 });
+        await page.waitForTimeout(350); // transition
+        const r = await onboardingRects(page);
+        assert.equal(r.toastText, '👋 Hoş geldiniz Ali, Ece! 👉 Şehrinizi yorumlara yazın, takımınıza katılın', 'birlikte girenler tek bildirimde');
+        assert.ok(inside(r.toast, r.map), 'hoş geldin bildirimi haritanın içinde');
+        if (layout.tall) {
+          assert.equal(r.rules, null, 'iPad: kalıcı "Nasıl oynanır?" kartı varken harita kartı gizli');
+        } else {
+          assert.ok(r.rules, 'boş haritada kurallar kartı görünür');
+          assert.ok(inside(r.rules, r.map), 'kurallar kartı haritanın içinde');
+          assert.equal(overlaps(r.toast, r.rules), false, 'bildirim kurallar kartının üstüne binmiyor');
+        }
+        for (const { name, r: cover } of r.covers) {
+          assert.equal(overlaps(r.toast, cover), false, `bildirim ${name} üstüne binmiyor`);
+          if (r.rules) assert.equal(overlaps(r.rules, cover), false, `kurallar kartı ${name} üstüne binmiyor`);
+        }
+        assert.deepEqual((await inspect(page)).outside, [], 'sahnenin dışına taşan öğe');
+        assert.deepEqual(errors, [], 'tarayıcı hatası');
+      } finally {
+        await close();
+      }
+    });
+  }
+
+  it('Karşılama ayarları: ?welcome=0&howto=0 kapatır, paneldeki düğmeler OBS linkine taşınır', async (t) => {
+    if (!browser) return t.skip(NO_BROWSER);
+    const off = await openPage(browser, fresh.base, '/?layout=9x16&obs=1&welcome=0&howto=0', { viewport: { width: 1080, height: 1920 } });
+    try {
+      await fresh.post('/api/simulate/enter', { username: 'kapali_test' });
+      await off.page.waitForTimeout(2200);
+      const r = await onboardingRects(off.page);
+      assert.equal(r.rules, null, 'howto=0: kurallar kartı yok');
+      assert.equal(r.toast, null, 'welcome=0: hoş geldin bildirimi yok');
+      assert.deepEqual(off.errors, []);
+    } finally {
+      await off.close();
+    }
+    const studio = await openPage(browser, fresh.base, '/', { viewport: { width: 1600, height: 900 } });
+    try {
+      await studio.page.click('#btn-drawer-toggle');
+      const url = () => studio.page.inputValue('#input-obs-url');
+      assert.doesNotMatch(await url(), /welcome|howto/, 'açıkken linkte parametre yok');
+      await studio.page.click('#btn-welcome-toggle');
+      await studio.page.click('#btn-howto-toggle');
+      assert.match(await url(), /welcome=0/);
+      assert.match(await url(), /howto=0/);
+      assert.equal(await studio.page.getAttribute('#btn-howto-toggle', 'aria-pressed'), 'false');
+      assert.equal((await onboardingRects(studio.page)).rules, null, 'panelden kapatınca kurallar kartı gizlenir');
+      assert.deepEqual(studio.errors, []);
+    } finally {
+      await studio.close();
     }
   });
 

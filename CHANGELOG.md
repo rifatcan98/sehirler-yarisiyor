@@ -13,6 +13,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Nothing is parked under `[Unreleased]`: the entry is written in the same PR as the change.
 
+## [1.9.0] - 2026-12-13
+
+_PR [#22](https://github.com/rifatcan98/sehirler-yarisiyor/pull/22)_
+
+### Added
+- **Newcomer onboarding on screen, ROADMAP Phase A (`public/js/onboarding.js`):** viewers who open the LIVE for the first time see how to play without the streamer repeating the rules. Everything happens on our own overlay; nothing is posted to TikTok.
+  - **"Nasıl oynanır?" rules card** over the map in every layout: 🏙️ write your city (`İzmir, 34`), ❤️ like (first like of the round +1 house, every 100 likes per city +1), 🎁 send gifts (🌹 +1 · 🍩 +10 · 🦁 +250), 🏆 the city with the most houses wins. It stays on while the board is empty (start of a round) and then comes back every 3 minutes for 12 seconds; not during the champion screen; iPad keeps its permanent how-to card, now filled from the same rules.
+  - **Rotating how-to lines:** the 16:9 "KATIL" pill rotates through seven short rules (likes, gift values, follow/share, sabotage & shield, golden minute, team fire) every 8 seconds; the 9:16 ticker shows one every 30 seconds for 7 seconds and then goes back to the live event (a new event always wins).
+  - **Welcome toast** (`viewer:enter`, now also used by the game screen): "👋 Hoş geldin Ali! 👉 Şehrini yorumlara yaz, takımına katıl" at the top edge of the map; viewers entering together are greeted together ("Hoş geldiniz Ali, Ece ve 3 kişi daha!"), at most one toast per 8 seconds, the same viewer at most once per 10 minutes, returning viewers with their city ("İzmir takımı seni bekliyor"). It never covers the top-3 cards, the gift strip or the ticker, hides the close-race banner while it is shown and gives way to a takeover alert.
+  - **Settings:** Streamer Panel buttons **Hoş geldin mesajları** / **Kurallar kartı** (saved in the browser); `?welcome=0` / `?howto=0` for OBS and phones, carried into the copied OBS link when switched off.
+- **Tests:** the on-screen rules are checked against the engine (gift values, like/follow/share rewards, storm/meteor damage, shield seconds, golden minute, team fire) and the example comments really join a city; welcome batching, rate limit and repeat rules (`tests/frontend-helpers.test.js`). Screen tests: in all six layouts the rules card and the welcome toast stay inside the map and cover neither the cards, header, gift strip nor ticker; `?welcome=0&howto=0` and the panel buttons work (`tests/ui/screens.test.js`, 15 screen tests).
+
+### Fixed
+- The welcome queue folds the Turkish dotless `ı` like the server, so `ALI` and `ali` are one viewer (caught by the new tests).
+
+### Docs
+- `README.md`: "Yeni İzleyici Karşılama" section, `welcome` / `howto` URL parameters, project tree. `ROADMAP.md`: Phase A welcome toast and rotating how-to shipped (`v1.9.0`), rules card added. `AGENTS.md`: onboarding module, rules single source (`HOW_TO_STEPS` / `HOW_TO_TIPS`), `viewer:enter` on the game screen, URL parameters, file map.
+
 ## [1.8.4] - 2026-12-13
 
 _PR [#21](https://github.com/rifatcan98/sehirler-yarisiyor/pull/21)_
