@@ -518,6 +518,69 @@ describe('GameEngine: explicit city targets, round transitions & queued gifts', 
       engine.destroy();
     }
   });
+
+  it('auto mode ("Otomatik yeni tur") starts every new round\'s countdown by itself', async () => {
+    const engine = new GameEngine({ roundDurationSec: 300, autoAdvanceDelayMs: 40 });
+    try {
+      assert.equal(engine.getTimerState().autoRestart, false);
+      engine.handleComment({ userId: 'u1', username: 'vanli', text: 'Van' });
+      engine.handleGift({ userId: 'u1', username: 'vanli', giftId: 'rose' });
+      engine.finishRound();
+      assert.equal(engine.isIntermission(), true);
+
+      // Switching the mode alone keeps the champion screen on.
+      const ticks = [];
+      engine.on('timer:tick', (t) => ticks.push(t));
+      const state = engine.configureRoundTimer({ autoRestart: true });
+      assert.equal(state.autoRestart, true);
+      assert.equal(ticks.at(-1).autoRestart, true);
+      assert.equal(engine.isIntermission(), true);
+      assert.equal(engine.round, 1);
+
+      // The automatic reset after the champion screen starts the countdown.
+      const keepAlive = setTimeout(() => {}, 5000);
+      const snapshot = await new Promise((resolve) => engine.once('round:reset', resolve));
+      clearTimeout(keepAlive);
+      assert.equal(engine.round, 2);
+      assert.equal(snapshot.timer.running, true);
+      assert.equal(snapshot.timer.remainingSec, 300);
+      assert.equal(engine.getTimerState().running, true);
+
+      // A manual "Yeni tur" in auto mode runs too.
+      engine.resetRound();
+      assert.equal(engine.getTimerState().running, true);
+
+      // Off: the new round waits for the first gift / Start again.
+      engine.configureRoundTimer({ autoRestart: false });
+      assert.equal(engine.getTimerState().running, true, 'switching off does not pause the running round');
+      engine.resetRound();
+      assert.equal(engine.getTimerState().running, false);
+
+      // Endless rounds ("Süresiz") never get a countdown.
+      engine.configureRoundTimer({ autoRestart: true, durationSec: 0 });
+      engine.resetRound();
+      assert.equal(engine.getTimerState().running, false);
+    } finally {
+      engine.destroy();
+    }
+  });
+
+  it('saves the auto mode with the game; a restored timer stays paused', () => {
+    const engine = new GameEngine({ roundDurationSec: 180, autoAdvanceDelayMs: 0 });
+    const restored = new GameEngine({ autoAdvanceDelayMs: 0 });
+    try {
+      engine.configureRoundTimer({ autoRestart: true });
+      engine.finishRound();
+      const saved = JSON.parse(JSON.stringify(engine.exportState()));
+      assert.equal(saved.timer.autoRestart, true);
+      assert.equal(restored.importState(saved), true);
+      assert.equal(restored.getTimerState().autoRestart, true);
+      assert.equal(restored.getTimerState().running, false);
+    } finally {
+      engine.destroy();
+      restored.destroy();
+    }
+  });
 });
 
 function makeTempDir() {
@@ -1456,6 +1519,11 @@ describe('Audit fixes: untested REST / WS paths', () => {
     assert.equal(timer.ok, true);
     assert.equal(timer.timer.durationSec, 120);
     assert.equal(timer.timer.running, false);
+    assert.equal(timer.timer.autoRestart, false);
+    const auto = await (await post('/api/game/timer', { autoRestart: true })).json();
+    assert.equal(auto.timer.autoRestart, true);
+    assert.equal(auto.timer.durationSec, 120);
+    assert.equal((await (await fetch(`${baseUrl}/api/state`)).json()).timer.autoRestart, true);
 
     // POST /api/tiktok/connect / disconnect
     assert.equal((await post('/api/tiktok/connect', {})).status, 400);

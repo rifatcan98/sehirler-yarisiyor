@@ -1784,7 +1784,8 @@ body[data-phone-live="1"] .app-shell {
   margin-top: 4px;
 }
 
-.phone-start__sound {
+.phone-start__sound,
+.phone-start__option {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1793,7 +1794,8 @@ body[data-phone-live="1"] .app-shell {
   font-size: 14px;
 }
 
-.phone-start__sound input {
+.phone-start__sound input,
+.phone-start__option input {
   width: 18px;
   height: 18px;
   accent-color: var(--accent-action);
@@ -1831,6 +1833,12 @@ body[data-phone-live="1"] .app-shell {
   display: block;
   width: 100%;
   height: auto;
+}
+
+/* iPad / iPhone Safari fullscreen draws its own X button top left (it cannot be
+   hidden by the page): keep the title clear of it (phone-mode.js). */
+.app-shell[data-ios-fullscreen="1"] .brand-lockup {
+  padding-left: 44px;
 }
 
 /* Phone landscape: prompt while the phone is held upright (phone-mode.js). */
@@ -1921,12 +1929,13 @@ body[data-phone-live="1"] .app-shell {
 
   .phone-start__steps {
     grid-column: 1;
-    grid-row: 2 / span 4;
+    grid-row: 2 / span 5;
     margin: 0;
   }
 
   .phone-start__notes,
   .phone-start__sound,
+  .phone-start__option,
   .phone-start__button,
   .phone-start__hint {
     grid-column: 2;
@@ -1936,7 +1945,8 @@ body[data-phone-live="1"] .app-shell {
     margin-bottom: 10px;
   }
 
-  .phone-start__sound {
+  .phone-start__sound,
+.phone-start__option {
     margin-bottom: 10px;
   }
 

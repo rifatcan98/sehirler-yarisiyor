@@ -101,8 +101,8 @@ async function startServer(options = {}) {
  * lines are collected. External requests (web fonts) are answered empty, so
  * the test runs offline and the same everywhere.
  */
-async function openPage(browser, base, path, { viewport, mobile = false } = {}) {
-  const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile });
+async function openPage(browser, base, path, { viewport, mobile = false, userAgent } = {}) {
+  const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile, ...(userAgent ? { userAgent } : {}) });
   await context.route(
     (url) => !url.href.startsWith(base),
     (route) => route.fulfill({ status: 200, body: '' })
@@ -407,6 +407,88 @@ describe('Ekran testleri: yayın düzenleri ve yönetici paneli (tests/ui)', () 
       assert.deepEqual(studio.errors, []);
     } finally {
       await studio.close();
+    }
+  });
+
+  it('iPad Safari: tam ekran X tuşu varsayılan olarak yok, isteğe bağlı; başlık X\'in altında kalmıyor', async (t) => {
+    if (!browser) return t.skip(NO_BROWSER);
+    const IPAD_UA =
+      'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+    const ipad = { viewport: { width: 1024, height: 768 }, mobile: true, userAgent: IPAD_UA };
+    const first = await openPage(browser, fresh.base, '/?phone=1', ipad);
+    try {
+      const box = await first.page.evaluate(() => {
+        const r = document.getElementById('phone-start-button').getBoundingClientRect();
+        return { bottom: r.bottom, height: innerHeight, notes: document.querySelector('.phone-start__notes').textContent };
+      });
+      assert.ok(box.bottom <= box.height, 'Yayına Başla düğmesi ekranda');
+      assert.match(box.notes, /Ana Ekrana Ekle/, 'X\'siz yol: ana ekran uygulaması');
+      assert.equal(await first.page.isChecked('#phone-start-ios-fullscreen'), false, 'Safari tam ekranı varsayılan kapalı');
+      await first.page.click('#phone-start-button');
+      await first.page.waitForTimeout(300);
+      assert.equal(await first.page.evaluate(() => Boolean(document.fullscreenElement)), false, 'tam ekran istenmedi (X yok)');
+      assert.deepEqual(await classesWithoutCss(first.page), []);
+      assert.deepEqual(first.errors, []);
+    } finally {
+      await first.close();
+    }
+    const optIn = await openPage(browser, fresh.base, '/?phone=1', ipad);
+    try {
+      await optIn.page.check('#phone-start-ios-fullscreen');
+      await optIn.page.click('#phone-start-button');
+      await optIn.page.waitForTimeout(400);
+      const r = await optIn.page.evaluate(() => ({
+        saved: localStorage.getItem('sy_ios_fullscreen'),
+        fullscreen: Boolean(document.fullscreenElement),
+        marked: document.getElementById('app').dataset.iosFullscreen === '1',
+        titleLeft: document.querySelector('.brand-emblem').getBoundingClientRect().left
+      }));
+      assert.equal(r.saved, '1', 'seçim hatırlanır');
+      if (r.fullscreen) {
+        assert.equal(r.marked, true, 'iOS tam ekran işareti');
+        // Safari's X covers about the first 70 px from the left edge.
+        assert.ok(r.titleLeft >= 70, `başlık X tuşunun sağında (${Math.round(r.titleLeft)} px)`);
+      }
+      assert.deepEqual(optIn.errors, []);
+    } finally {
+      await optIn.close();
+    }
+  });
+
+  it('Otomatik yeni tur: yönetici paneli ve Yayıncı Paneli düğmesi sunucuya kaydeder', async (t) => {
+    if (!browser) return t.skip(NO_BROWSER);
+    const auto = await startServer();
+    const studio = await openPage(browser, auto.base, '/', { viewport: { width: 1600, height: 900 } });
+    try {
+      await studio.page.click('#btn-drawer-toggle');
+      assert.equal(await studio.page.getAttribute('#btn-auto-restart', 'aria-pressed'), 'false');
+      await studio.page.click('#btn-auto-restart');
+      await studio.page.waitForFunction(() => document.getElementById('btn-auto-restart').getAttribute('aria-pressed') === 'true');
+      assert.equal((await (await fetch(`${auto.base}/api/state`)).json()).timer.autoRestart, true);
+      assert.match(await studio.page.textContent('#btn-auto-restart'), /Açık/);
+      assert.deepEqual(studio.errors, []);
+    } finally {
+      await studio.close();
+    }
+    const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+    await context.route(
+      (url) => !url.href.startsWith(auto.base),
+      (route) => route.fulfill({ status: 200, body: '' })
+    );
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    try {
+      await page.goto(`${auto.base}/admin`);
+      await page.waitForFunction(() => document.getElementById('btn-auto-restart').getAttribute('aria-pressed') === 'true');
+      await page.click('#btn-auto-restart');
+      await page.waitForFunction(() => document.getElementById('btn-auto-restart').getAttribute('aria-pressed') === 'false');
+      assert.equal((await (await fetch(`${auto.base}/api/state`)).json()).timer.autoRestart, false);
+      assert.match(await page.textContent('#btn-auto-restart'), /Kapalı/);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+      await auto.instance.close();
     }
   });
 

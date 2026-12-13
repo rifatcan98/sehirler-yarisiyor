@@ -218,6 +218,12 @@ function renderTimer() {
   $("timer-state").textContent = state;
   $("btn-timer-toggle").textContent = t.running ? "Duraklat" : "Başlat";
   $("btn-timer-toggle").disabled = t.durationSec <= 0;
+  const auto = $("btn-auto-restart");
+  auto.textContent = `Otomatik yeni tur: ${t.autoRestart ? "Açık" : "Kapalı"}`;
+  auto.classList.toggle("is-active", Boolean(t.autoRestart));
+  auto.setAttribute("aria-pressed", String(Boolean(t.autoRestart)));
+  auto.disabled = t.durationSec <= 0;
+  auto.title = t.durationSec <= 0 ? "Süresiz turda tur bitmez; önce bir tur süresi seçin." : "";
   for (const b of $("timer-durations").querySelectorAll("[data-duration]")) {
     b.classList.toggle("is-active", Number(b.dataset.duration) === Number(t.durationSec));
   }
@@ -743,6 +749,19 @@ function bind() {
   $("btn-timer-toggle").addEventListener("click", (e) => run(e.currentTarget, () => client.configureTimer({ running: !S.timer.running })));
   $("btn-golden").addEventListener("click", (e) => run(e.currentTarget, () => client.configureTimer({ durationSec: 65, running: true })));
   $("btn-finish").addEventListener("click", (e) => run(e.currentTarget, () => client.configureTimer({ finishNow: true })));
+  $("btn-auto-restart").addEventListener("click", (e) =>
+    run(e.currentTarget, async () => {
+      const res = await client.configureTimer({ autoRestart: !S.timer.autoRestart });
+      if (res?.timer) S.timer = res.timer;
+      renderTimer();
+      setResult(
+        S.timer.autoRestart
+          ? "Otomatik yeni tur açık: her tur bitince yeni tur kendiliğinden başlar ve süre işler."
+          : "Otomatik yeni tur kapalı: yeni turun süresi ilk hediyede ya da Başlat ile başlar.",
+        "ok"
+      );
+    })
+  );
 
   let armTimer = 0;
   $("btn-reset").addEventListener("click", (e) => {

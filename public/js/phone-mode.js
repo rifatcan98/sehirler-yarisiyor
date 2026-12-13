@@ -11,6 +11,13 @@
  *   re-enters it on the next tap if it was left; iPhone Safari has no page
  *   fullscreen, so the card explains "Ana Ekrana Ekle" (manifest + apple meta
  *   open the game without browser bars from the home screen).
+ * - iPad / iPhone Safari draws its own "X" (exit fullscreen) button over a
+ *   fullscreen page, top left, and never hides it: the page cannot cover or
+ *   remove it, and TikTok broadcasts it. So on iOS Safari fullscreen is off by
+ *   default; the card recommends the home-screen app (no X, no browser bars)
+ *   and offers Safari fullscreen as an opt-in checkbox (`sy_ios_fullscreen`).
+ *   While it is used, `data-ios-fullscreen="1"` moves the header's title to
+ *   the right so the X sits over empty space.
  * - Keeps the screen awake with the Screen Wake Lock API (https only: the
  *   tunnel link or the home-screen app); otherwise it tells the streamer to
  *   turn auto-lock off.
@@ -34,6 +41,51 @@ export function isIOSDevice() {
   const ua = navigator.userAgent || "";
   // iPadOS reports itself as a Mac with touch.
   return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+export const IOS_FULLSCREEN_KEY = "sy_ios_fullscreen";
+
+/**
+ * Whether "Yayına Başla" requests browser fullscreen, and what the start card
+ * says about it. Pure, so the decision is unit-tested.
+ */
+export function planFullscreen({ standalone = false, available = false, ios = false, iosOptIn = false } = {}) {
+  if (standalone) {
+    return {
+      request: false,
+      offerIosToggle: false,
+      note: "Ana ekran uygulaması olarak açık: tarayıcı çubukları ve X tuşu yok. ✓",
+    };
+  }
+  if (ios) {
+    return {
+      request: available && iosOptIn,
+      offerIosToggle: available,
+      note:
+        "En temiz görüntü (X tuşu ve adres çubuğu yok): Safari'de Paylaş → Ana Ekrana Ekle, sonra oyunu ana ekrandaki simgeden açın. " +
+        "Panelin yerel ağ (Wi-Fi) bağlantısını kullanın; tünel adresi her açılışta değişir.",
+    };
+  }
+  if (!available) {
+    return { request: false, offerIosToggle: false, note: "Bu tarayıcı tam ekranı desteklemiyor; Chrome ile açmayı deneyin." };
+  }
+  return { request: true, offerIosToggle: false, note: "Tam ekran açılacak; çıkarsanız ekrana bir kez dokunun." };
+}
+
+function readIosOptIn() {
+  try {
+    return localStorage.getItem(IOS_FULLSCREEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function saveIosOptIn(on) {
+  try {
+    localStorage.setItem(IOS_FULLSCREEN_KEY, on ? "1" : "0");
+  } catch {
+    // storage restricted: the choice still applies to this start
+  }
 }
 
 function canRequestFullscreen() {
@@ -124,9 +176,11 @@ function buildRotatePrompt() {
   ]);
 }
 
-function buildStartCard({ fullscreenNote, wakeNote, soundEnabled, orient }) {
+function buildStartCard({ fullscreenNote, wakeNote, soundEnabled, orient, iosToggle, iosOptIn }) {
   const sound = el("input", { attrs: { type: "checkbox", id: "phone-start-sound" } });
   sound.checked = Boolean(soundEnabled);
+  const iosFullscreen = iosToggle ? el("input", { attrs: { type: "checkbox", id: "phone-start-ios-fullscreen" } }) : null;
+  if (iosFullscreen) iosFullscreen.checked = Boolean(iosOptIn);
   const start = el("button", {
     className: "btn btn-primary phone-start__button",
     text: "Yayına Başla",
@@ -151,6 +205,14 @@ function buildStartCard({ fullscreenNote, wakeNote, soundEnabled, orient }) {
       sound,
       document.createTextNode(" Ses efektleri (telefon hoparlöründen)"),
     ]),
+    ...(iosFullscreen
+      ? [
+          el("label", { className: "phone-start__option", attrs: { for: "phone-start-ios-fullscreen" } }, [
+            iosFullscreen,
+            document.createTextNode(" Safari tam ekranı (sol üstte gizlenemeyen X tuşu yayında görünür)"),
+          ]),
+        ]
+      : []),
     start,
     el("p", {
       className: "phone-start__hint",
@@ -166,7 +228,7 @@ function buildStartCard({ fullscreenNote, wakeNote, soundEnabled, orient }) {
     },
     [card]
   );
-  return { overlay, start, sound };
+  return { overlay, start, sound, iosFullscreen };
 }
 
 export function initPhoneMode({ soundFx, onSoundChange, orient = "landscape" } = {}) {
@@ -177,14 +239,8 @@ export function initPhoneMode({ soundFx, onSoundChange, orient = "landscape" } =
   const fullscreenAvailable = canRequestFullscreen();
   const ios = isIOSDevice();
 
-  let fullscreenNote = "Tam ekran açılacak; çıkarsanız ekrana bir kez dokunun.";
-  if (standalone) {
-    fullscreenNote = "Ana ekran uygulaması olarak açık: tarayıcı çubukları gizli. ✓";
-  } else if (!fullscreenAvailable) {
-    fullscreenNote = ios
-      ? "Adres çubuğunu gizlemek için Safari'de Paylaş → Ana Ekrana Ekle, sonra oyunu ana ekrandaki simgeden açın."
-      : "Bu tarayıcı tam ekranı desteklemiyor; Chrome ile açmayı deneyin.";
-  }
+  const iosOptIn = ios && readIosOptIn();
+  const plan = planFullscreen({ standalone, available: fullscreenAvailable, ios, iosOptIn });
   let wakeNote = "Ekran yayın boyunca açık kalacak. ✓";
   if (!wakeLock.supported) {
     wakeNote = ios
@@ -192,27 +248,47 @@ export function initPhoneMode({ soundFx, onSoundChange, orient = "landscape" } =
       : "Ekranın kararmaması için: Ayarlar → Ekran → Ekran zaman aşımı süresini uzatın.";
   }
 
-  const { overlay, start, sound } = buildStartCard({
-    fullscreenNote,
+  const { overlay, start, sound, iosFullscreen } = buildStartCard({
+    fullscreenNote: plan.note,
     wakeNote,
     soundEnabled: soundFx?.isEnabled?.(),
     orient,
+    iosToggle: plan.offerIosToggle,
+    iosOptIn,
   });
   if (orient === "landscape") document.body.append(buildRotatePrompt());
   document.body.append(overlay);
   start.focus({ preventScroll: true });
 
   let live = false;
+  let useFullscreen = plan.request;
+
+  // iOS Safari fullscreen shows its X top left: keep the title clear of it.
+  const markIosFullscreen = () => {
+    const on = ios && isFullscreen();
+    for (const node of [document.documentElement, document.getElementById("app")]) {
+      if (!node) continue;
+      if (on) node.setAttribute("data-ios-fullscreen", "1");
+      else node.removeAttribute("data-ios-fullscreen");
+    }
+  };
+  document.addEventListener("fullscreenchange", markIosFullscreen);
+  document.addEventListener("webkitfullscreenchange", markIosFullscreen);
 
   start.addEventListener("click", async () => {
     soundFx?.setEnabled?.(sound.checked);
     onSoundChange?.(sound.checked);
+    if (iosFullscreen) {
+      saveIosOptIn(iosFullscreen.checked);
+      useFullscreen = fullscreenAvailable && iosFullscreen.checked;
+    }
     overlay.hidden = true;
     live = true;
     document.body.setAttribute("data-phone-live", "1");
-    if (fullscreenAvailable && !standalone && !isFullscreen()) {
+    if (useFullscreen && !isFullscreen()) {
       await enterFullscreen(orient);
     }
+    markIosFullscreen();
     await wakeLock.enable();
   });
 
@@ -220,7 +296,7 @@ export function initPhoneMode({ soundFx, onSoundChange, orient = "landscape" } =
   document.addEventListener(
     "pointerdown",
     () => {
-      if (live && fullscreenAvailable && !standalone && !isFullscreen()) enterFullscreen(orient);
+      if (live && useFullscreen && !isFullscreen()) enterFullscreen(orient);
     },
     { passive: true }
   );
