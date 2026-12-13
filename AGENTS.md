@@ -65,7 +65,8 @@ sehirler-yarisiyor/
 │   ├── game-engine.test.js       # node --test unit + REST + WebSocket integration tests
 │   ├── tunnel.test.js            # scripts/tunnel.js pure helpers
 │   ├── phone-mode.test.js        # phone stage math, QR encoder, LAN links, /api/network, manifest
-│   └── tiktok-bridge-v3.test.js  # TikTokBridge with real tiktok-live-proto/v3 messages (chat, likes, gifts → engine)
+│   ├── tiktok-bridge-v3.test.js  # TikTokBridge with real tiktok-live-proto/v3 messages (chat, likes, gifts → engine)
+│   └── frontend-helpers.test.js  # Browser helpers importable in Node (withDative vowel harmony for all 81 cities)
 └── public/
     ├── index.html                # Semantic HTML5 shell & DOM contract
     ├── admin.html                # Admin / Test Panel served at GET /admin

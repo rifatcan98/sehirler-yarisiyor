@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import zlib from 'node:zlib';
 import {
   createLineSplitter,
   buildBroadcastUrls,
@@ -8,15 +9,17 @@ import {
   findReleaseSha256,
   isTunnelConnectedLine,
   parseQuickTunnelUrl,
-  readTunnelConfig
+  readTunnelConfig,
+  unpackCloudflared
 } from '../scripts/tunnel.js';
 
 /** Builds a minimal ustar archive (enough for extractFileFromTar). */
 function makeTar(entries) {
   const blocks = [];
-  for (const { name, data, type = '0' } of entries) {
+  for (const { name, data, type = '0', prefix = '' } of entries) {
     const header = Buffer.alloc(512, 0);
     header.write(name, 0, 'utf8');
+    if (prefix) header.write(prefix, 345, 'utf8');
     header.write('0000755\0', 100, 'ascii');
     header.write(`${data.length.toString(8).padStart(11, '0')}\0`, 124, 'ascii');
     header.write(type, 156, 'ascii');
@@ -107,5 +110,27 @@ describe('cloudflared output', () => {
     assert.equal(lines.length, 2);
     push.flush();
     assert.deepEqual(lines.slice(1), ['2026 INF Registered tunnel connection', 'yarim']);
+  });
+});
+
+describe('cloudflared .tgz (macOS download)', () => {
+  it('unpacks the executable from a real gzip-compressed tar, also from a folder', () => {
+    const binary = Buffer.from('#!fake-cloudflared-darwin\n'.repeat(100));
+    const tgz = zlib.gzipSync(
+      makeTar([
+        { name: 'cloudflared-2026/', data: Buffer.alloc(0), type: '5' },
+        { name: 'LICENSE', data: Buffer.from('Apache-2.0'), prefix: 'cloudflared-2026' },
+        { name: 'cloudflared', data: binary, prefix: 'cloudflared-2026' }
+      ])
+    );
+    assert.deepEqual(unpackCloudflared(tgz, true), binary);
+  });
+
+  it('passes Windows / Linux executables through and rejects broken archives', () => {
+    const exe = Buffer.from('MZ fake windows exe');
+    assert.equal(unpackCloudflared(exe, false), exe);
+    // A .tgz without a cloudflared file, and bytes that are not gzip at all.
+    assert.equal(unpackCloudflared(zlib.gzipSync(makeTar([{ name: 'README', data: Buffer.from('x') }])), true), null);
+    assert.throws(() => unpackCloudflared(Buffer.from('not gzip'), true));
   });
 });
