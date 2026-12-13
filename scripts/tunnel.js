@@ -80,6 +80,25 @@ export function isTunnelConnectedLine(line) {
 }
 
 /** SHA-256 of an asset from a GitHub release (asset digest or release notes). */
+/**
+ * Returns a `(chunk) => void` that calls `onLine` once per complete line.
+ * A pipe chunk can end in the middle of a line (the tunnel URL split in
+ * two): the tail is kept until the next chunk, or until `flush()`.
+ */
+export function createLineSplitter(onLine) {
+  let rest = '';
+  const push = (chunk) => {
+    const parts = (rest + String(chunk)).split(/\r?\n/);
+    rest = parts.pop();
+    for (const line of parts) onLine(line);
+  };
+  push.flush = () => {
+    if (rest) onLine(rest);
+    rest = '';
+  };
+  return push;
+}
+
 export function findReleaseSha256(release, assetName) {
   const asset = Array.isArray(release?.assets) ? release.assets.find((a) => a?.name === assetName) : null;
   const digest = typeof asset?.digest === 'string' ? /^sha256:([a-f0-9]{64})$/i.exec(asset.digest) : null;
@@ -279,22 +298,21 @@ function startTunnel(binary, config) {
       reject(new Error('Cloudflare tüneli 60 saniyede açılamadı.'));
     }, TUNNEL_START_TIMEOUT_MS);
 
-    const onData = (chunk) => {
-      for (const line of String(chunk).split(/\r?\n/)) {
-        if (!line.trim()) continue;
-        recentLines.push(line);
-        if (recentLines.length > 40) recentLines.shift();
-        if (config.verbose) console.log(`  [cloudflared] ${line}`);
-        url = url || parseQuickTunnelUrl(line);
-        connected = connected || isTunnelConnectedLine(line);
-        if (url && connected) {
-          clearTimeout(timer);
-          resolve(url);
-        }
+    const onLine = (line) => {
+      if (!line.trim()) return;
+      recentLines.push(line);
+      if (recentLines.length > 40) recentLines.shift();
+      if (config.verbose) console.log(`  [cloudflared] ${line}`);
+      url = url || parseQuickTunnelUrl(line);
+      connected = connected || isTunnelConnectedLine(line);
+      if (url && connected) {
+        clearTimeout(timer);
+        resolve(url);
       }
     };
-    child.stdout.on('data', onData);
-    child.stderr.on('data', onData);
+    // One splitter per pipe: stdout and stderr chunks must not be joined.
+    child.stdout.on('data', createLineSplitter(onLine));
+    child.stderr.on('data', createLineSplitter(onLine));
     child.once('error', (err) => {
       clearTimeout(timer);
       reject(err);

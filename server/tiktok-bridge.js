@@ -179,7 +179,7 @@ export class TikTokBridge extends EventEmitter {
       ) ?? 1;
     const giftType =
       firstNumber(data.giftType, details.type, legacyDetails.giftType, extended.type, extended.giftType) ?? 0;
-    const repeatCount = Math.max(1, Number(data.repeatCount ?? 1));
+    const repeatCount = Math.max(1, Math.round(Number(data.repeatCount)) || 1);
     const repeatEnd = Boolean(data.repeatEnd);
     const groupId = String(data.groupId ?? 'default');
 

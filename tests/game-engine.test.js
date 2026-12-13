@@ -1327,3 +1327,59 @@ describe('Audit fixes: hardening', () => {
     }
   });
 });
+
+describe('Audit fixes: viewer identity', () => {
+  it('treats Istanbul_34 and istanbul_34 as one viewer (tr-TR I → ı)', () => {
+    const engine = new GameEngine({});
+    engine.handleComment({ username: 'Istanbul_34', text: '34' });
+    engine.handleComment({ username: 'istanbul_34', text: '35' });
+    assert.equal(engine.getViewers({}).total, 1);
+    assert.equal(engine.getPlayers().total, 1);
+    assert.equal(engine.getPlayers().players[0].cityCode, '35');
+  });
+
+  it('a viewer merged under a new id counts once for team fire', () => {
+    const engine = new GameEngine({});
+    engine.handleComment({ username: 'ali', text: 'Trabzon' });
+    engine.handleComment({ userId: '2', username: 'veli', text: 'Trabzon' });
+    engine.handleGift({ username: 'ali', giftId: 'rose' });
+    engine.handleGift({ userId: '2', username: 'veli', giftId: 'rose' });
+    // Same "ali", now with a TikTok id: merged, still two real builders.
+    const res = engine.handleGift({ userId: '1', username: 'ali', giftId: 'rose' });
+    assert.equal(res.buildEvent.teamFireActive, false);
+    assert.equal(engine.getPlayers().total, 2);
+  });
+
+  it('a handle made only of @ is not logged as an empty viewer', () => {
+    const engine = new GameEngine({});
+    engine.handleComment({ username: '@@@', text: 'merhaba' });
+    assert.equal(engine.getViewers({}).total, 0);
+  });
+});
+
+describe('Audit fixes: restore', () => {
+  it('a state saved between rounds restores with the gifts replayed and the timer paused', () => {
+    const engine = new GameEngine({ roundDurationSec: 300, autoAdvanceDelayMs: 60_000 });
+    const restored = new GameEngine({ roundDurationSec: 300, autoAdvanceDelayMs: 60_000 });
+    try {
+      engine.handleComment({ userId: 'u1', username: 'trabzonlu', text: 'Trabzon' });
+      engine.handleGift({ userId: 'u1', username: 'trabzonlu', giftId: 'rose' });
+      engine.finishRound();
+      engine.handleGift({ userId: 'u1', username: 'trabzonlu', giftId: 'doughnut' });
+      assert.equal(restored.importState(JSON.parse(JSON.stringify(engine.exportState()))), true);
+      assert.equal(restored.getSnapshot().cities['61'].houses, 10);
+      assert.equal(restored.roundTimerRunning, false);
+    } finally {
+      engine.destroy();
+      restored.destroy();
+    }
+  });
+});
+
+describe('Audit fixes: gift names', () => {
+  it('matches Turkish gift names in any case (FIRTINA, Fırtına)', () => {
+    assert.equal(resolveGift({ giftName: 'FIRTINA' }).id, 'storm');
+    assert.equal(resolveGift({ giftName: 'fırtına' }).id, 'storm');
+    assert.equal(resolveGift({ giftId: 'TİKTOK' }).id, resolveGift({ giftName: 'TikTok' }).id);
+  });
+});

@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  createLineSplitter,
   buildBroadcastUrls,
   cloudflaredAssetFor,
   extractFileFromTar,
@@ -92,5 +93,19 @@ describe('scripts/tunnel.js: Cloudflare Tunnel helper', () => {
     assert.equal(named.mode, 'named');
     assert.equal(named.publicUrl, 'https://oyun.example.com');
     assert.equal(named.startServer, false);
+  });
+});
+
+describe('cloudflared output', () => {
+  it('finds the tunnel URL even when it arrives split across two chunks', () => {
+    const lines = [];
+    const push = createLineSplitter((line) => lines.push(line));
+    push('2026 INF |  https://ornek-tunel-ab');
+    push('c.trycloudflare.com  |\r\n2026 INF Registered tunnel');
+    push(' connection\nyarim');
+    assert.equal(parseQuickTunnelUrl(lines[0]), 'https://ornek-tunel-abc.trycloudflare.com');
+    assert.equal(lines.length, 2);
+    push.flush();
+    assert.deepEqual(lines.slice(1), ['2026 INF Registered tunnel connection', 'yarim']);
   });
 });

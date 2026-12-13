@@ -410,15 +410,8 @@ export function createAppServer(options = {}) {
 
   app.post('/api/game/reset', (_req, res) => {
     // Viewers (and Demo Bot viewers) keep their city across rounds.
-    const state = engine.resetRound();
-    res.json({
-      ok: true,
-      state: {
-        ...state,
-        tiktok: tiktok.getStatus(),
-        simulation: simulator.getStatus()
-      }
-    });
+    engine.resetRound();
+    res.json({ ok: true, state: getFullState() });
   });
 
   async function close() {
@@ -476,7 +469,8 @@ const isMainModule =
   path.resolve(process.argv[1]) === path.resolve(__filename);
 
 if (isMainModule) {
-  const port = Number.parseInt(process.env.PORT || '3000', 10);
+  const parsedPort = Number.parseInt(process.env.PORT || '3000', 10);
+  const port = Number.isInteger(parsedPort) && parsedPort >= 0 && parsedPort < 65536 ? parsedPort : 3000;
   const host = process.env.HOST || '0.0.0.0';
   const persistDisabled = ['0', 'false', 'off', 'no'].includes(String(process.env.PERSIST || '').toLowerCase());
   const stateFile = process.env.STATE_FILE

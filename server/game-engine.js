@@ -62,8 +62,17 @@ export function getCityLevel(houses) {
 }
 
 function sanitizeUsername(username) {
-  if (typeof username !== 'string' || !username.trim()) return 'izleyici';
-  return username.trim().replace(/^@+/, '').slice(0, 40);
+  if (typeof username !== 'string') return 'izleyici';
+  return username.trim().replace(/^@+/, '').trim().slice(0, 40) || 'izleyici';
+}
+
+/**
+ * Lookup key for a username. TikTok handles are case-insensitive ASCII, but
+ * tr-TR lower-casing turns `I` into `ı` (so `Istanbul_34` ≠ `istanbul_34`);
+ * fold the dotless ı back so both spellings are one viewer.
+ */
+function usernameKey(username) {
+  return String(username || '').toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
 }
 
 /**
@@ -139,7 +148,7 @@ export class GameEngine extends EventEmitter {
   _touchViewer({ userId, username, nickname, avatarUrl }, patch) {
     const clean = sanitizeUsername(username);
     if (clean === 'izleyici') return null;
-    const key = clean.toLocaleLowerCase('tr-TR');
+    const key = usernameKey(clean);
     const now = Date.now();
     let entry = this.viewers.get(key);
     if (!entry) {
@@ -208,7 +217,7 @@ export class GameEngine extends EventEmitter {
   }
 
   _cityOfUsername(username) {
-    const key = this._findPlayerKeyByUsername(String(username || '').toLocaleLowerCase('tr-TR'));
+    const key = this._findPlayerKeyByUsername(usernameKey(username));
     const player = key ? this.players.get(key) : null;
     const city = player ? this.cities.get(player.cityCode) : null;
     return city ? { code: city.code, name: city.name } : null;
@@ -224,7 +233,7 @@ export class GameEngine extends EventEmitter {
     const needle = typeof search === 'string' ? search.trim().toLocaleLowerCase('tr-TR') : '';
     const cityByName = new Map();
     for (const p of this.players.values()) {
-      cityByName.set(String(p.username || '').toLocaleLowerCase('tr-TR'), p.cityCode);
+      cityByName.set(usernameKey(p.username), p.cityCode);
     }
     const counts = { all: 0, joined: 0, notJoined: 0, live: 0, test: 0 };
     const totals = { comments: 0, likes: 0, gifts: 0, coins: 0 };
@@ -385,7 +394,7 @@ export class GameEngine extends EventEmitter {
    */
   _resolvePlayerKey(userId, username) {
     const cleanUsername = sanitizeUsername(username);
-    const nameKey = cleanUsername.toLocaleLowerCase('tr-TR');
+    const nameKey = usernameKey(cleanUsername);
     const id = userId === undefined || userId === null ? '' : String(userId).trim();
     if (id) {
       const alias = this.playerAliases.get(id);
@@ -414,7 +423,7 @@ export class GameEngine extends EventEmitter {
   _findPlayerKeyByUsername(nameKey) {
     if (!nameKey) return null;
     for (const player of this.players.values()) {
-      if (String(player.username || '').toLocaleLowerCase('tr-TR') === nameKey) return player.userId;
+      if (usernameKey(player.username) === nameKey) return player.userId;
     }
     return null;
   }
@@ -458,9 +467,22 @@ export class GameEngine extends EventEmitter {
         else map.set(toKey, { ...entry, userId: toKey });
       }
       const city = this.cities.get(code);
-      if (city?.mayor?.userId === fromKey) {
-        const merged = map.get(toKey);
-        city.mayor = { ...city.mayor, userId: toKey, houses: merged ? merged.houses : city.mayor.houses };
+      const merged = map.get(toKey);
+      // The merged viewer is the mayor if either half was, or if the
+      // combined houses now beat the current mayor.
+      if (
+        city &&
+        merged &&
+        (!city.mayor || [fromKey, toKey].includes(city.mayor.userId) || merged.houses > city.mayor.houses)
+      ) {
+        city.mayor = { userId: toKey, username: merged.username, nickname: merged.nickname, houses: merged.houses };
+      }
+    }
+
+    // Team fire counts distinct builders: one person must not count twice.
+    for (const list of this.cityRecentBuilders.values()) {
+      for (const item of list) {
+        if (item.userId === fromKey) item.userId = toKey;
       }
     }
 
@@ -1804,7 +1826,7 @@ export class GameEngine extends EventEmitter {
     // username (a TikTok id over a bare username, then the earliest join).
     const byName = new Map();
     for (const player of Array.from(this.players.values())) {
-      const nameKey = String(player.username || '').toLocaleLowerCase('tr-TR');
+      const nameKey = usernameKey(player.username);
       if (!nameKey || nameKey === 'izleyici') continue;
       if (!byName.has(nameKey)) byName.set(nameKey, []);
       byName.get(nameKey).push(player);
@@ -1834,7 +1856,9 @@ export class GameEngine extends EventEmitter {
       const name = typeof v?.username === 'string' ? sanitizeUsername(v.username) : 'izleyici';
       if (name === 'izleyici') continue;
       const num = (x) => Math.max(0, finiteOr(x, 0));
-      this.viewers.set(name.toLocaleLowerCase('tr-TR'), {
+      const viewerKey = usernameKey(name);
+      if (this.viewers.has(viewerKey)) continue; // same handle saved twice (older versions)
+      this.viewers.set(viewerKey, {
         username: name,
         nickname: typeof v.nickname === 'string' ? v.nickname.slice(0, 60) : name,
         userId: v.userId ? String(v.userId) : null,
@@ -1863,6 +1887,9 @@ export class GameEngine extends EventEmitter {
     // (this also replays the queued gifts).
     if (data.intermission) {
       this.resetRound();
+      // Replayed gifts auto-start the timer; a restored timer stays paused
+      // until the streamer is back.
+      this._stopTimerInterval();
     }
 
     return true;
