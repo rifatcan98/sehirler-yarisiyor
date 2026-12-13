@@ -279,7 +279,8 @@ export class TurkeyMapRenderer {
         tierName: raw.levelLabel || raw.tierName || TIER_META[tier]?.name || "Boş Arazi",
         players: Number(raw.playersCount ?? raw.players ?? raw.playerCount ?? 0),
         coins: Number(raw.coins ?? raw.totalCoins ?? 0),
-        topBuilder: raw.lastBuilder || raw.topBuilder || null,
+        // "En İyi İnşaatçı" is the city's top gifter (mayor), not the last builder.
+        topBuilder: raw.mayor?.username || null,
       });
     }
 
@@ -350,7 +351,7 @@ export class TurkeyMapRenderer {
             ? cityObj.players
             : prev.players,
       coins: typeof cityObj.coins === "number" ? cityObj.coins : prev.coins,
-      topBuilder: cityObj.lastBuilder ?? cityObj.topBuilder ?? event.username ?? prev.topBuilder,
+      topBuilder: "mayor" in cityObj ? cityObj.mayor?.username || null : prev.topBuilder,
     });
 
     if (Array.isArray(event.topCities)) {

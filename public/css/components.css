@@ -739,7 +739,7 @@ body[data-layout="9x16"] .stat-value,
 
 .gift-item {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
+  grid-template-columns: 24px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
@@ -763,10 +763,9 @@ body[data-layout="9x16"] .stat-value,
   text-overflow: ellipsis;
 }
 
+/* The tag also carries .tier-badge--tN, which sets its colours. */
 .gift-tier-tag {
-  display: block;
   font-size: 11px;
-  color: var(--text-muted);
 }
 
 .gift-reward {
@@ -781,7 +780,7 @@ body[data-layout="9x16"] .stat-value,
 }
 
 /* Compact 9:16 Gift Strip */
-.gift-chip-compact {
+.gift-chip {
   flex: 1 1 0;
   display: inline-flex;
   align-items: center;
@@ -838,7 +837,7 @@ body[data-layout="9x16"] .stat-value,
   background: rgba(28, 24, 14, 0.97);
   border: 1px solid var(--rank-gold);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
-  max-width: min(92vw, 460px);
+  max-width: min(calc(100% - 24px), 460px);
   transition: opacity 220ms ease, transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
@@ -854,7 +853,14 @@ body[data-layout="9x16"] .stat-value,
   flex-shrink: 0;
 }
 
-.takeover-eyebrow {
+.takeover-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.takeover-kicker {
   font-family: var(--font-display);
   font-size: 11px;
   font-weight: 800;
@@ -863,14 +869,14 @@ body[data-layout="9x16"] .stat-value,
   color: var(--rank-gold);
 }
 
-.takeover-title {
+#takeover-city-name {
   font-family: var(--font-display);
   font-size: 16px;
   font-weight: 800;
   color: var(--text-primary);
 }
 
-.takeover-sub {
+#takeover-detail {
   font-size: 12px;
   color: var(--text-secondary);
 }
@@ -931,10 +937,18 @@ body[data-layout="9x16"] .stat-value,
   flex: 1 1 auto;
 }
 
-.tooltip-grid {
+.tooltip-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.tooltip-builder {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .tooltip-stat {
@@ -977,7 +991,7 @@ body[data-layout="9x16"] .stat-value,
   top: 0;
   right: 0;
   bottom: 0;
-  width: min(100vw, var(--drawer-width));
+  width: min(100%, var(--drawer-width));
   background: var(--bg-studio-chrome);
   border-left: 1px solid var(--border-strong);
   box-shadow: -12px 0 36px rgba(0, 0, 0, 0.55);
@@ -1206,13 +1220,19 @@ body[data-layout="9x16"] .stat-value,
   letter-spacing: 0.02em;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
   pointer-events: none;
-  max-width: min(92vw, 560px);
+  max-width: min(calc(100% - 24px), 560px);
   text-align: center;
 }
 
 .close-race-banner[hidden],
 .golden-badge[hidden] {
   display: none;
+}
+
+/* Both banners use the same slot: hide the close-race banner while the
+   short-lived takeover alert is on screen. */
+.takeover-banner.is-visible ~ .close-race-banner {
+  visibility: hidden;
 }
 
 .close-race-dot {
@@ -1232,7 +1252,7 @@ body[data-layout="9x16"] .stat-value,
 .champion-overlay {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: calc(var(--z-drawer-backdrop) - 1);
   display: grid;
   place-items: center;
   background: rgba(7, 15, 24, 0.78);
@@ -1244,7 +1264,7 @@ body[data-layout="9x16"] .stat-value,
 }
 
 .champion-card {
-  width: min(92vw, 420px);
+  width: min(100%, 420px);
   padding: 28px 24px;
   border-radius: 16px;
   background: #0d1927;

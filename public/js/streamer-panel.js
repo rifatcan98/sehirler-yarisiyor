@@ -592,7 +592,9 @@ export class StreamerPanel {
     }
     const connected = tiktok.state === "connected";
     if (this.el.btnTikTokDisconnect) {
-      this.el.btnTikTokDisconnect.disabled = !connected && tiktok.state !== "connecting";
+      const canDisconnect = connected || tiktok.state === "connecting";
+      this.el.btnTikTokDisconnect.disabled = !canDisconnect;
+      this.el.btnTikTokDisconnect.hidden = !canDisconnect;
     }
     const statusMap = {
       connected: `@${tiktok.username} canlı yayınına bağlı.`,
