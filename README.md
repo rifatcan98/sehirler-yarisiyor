@@ -33,6 +33,7 @@ Windows 10/11 ve macOS (Apple Silicon / Intel) üzerinde sıfır derleme (sıfı
 - **Güvenli Kontrol Paneli (v1.2):** Tur sıfırlama, TikTok bağlantısı, demo bot ve test butonları yalnızca yayın bilgisayarından çalışır. Aynı Wi-Fi'deki başka cihazlar OBS görünümünü izleyebilir ama oyunu değiştiremez; başka sitelerden gelen istekler de reddedilir.
 - **Admin / Test Paneli ve İzleyici Ekranı:** `/admin` adresinde izleyici adına yorum/hediye/beğeni testi, tek tık senaryolar, canlı önizleme ve olay günlüğü; **İzleyiciler & Yorumlar** sekmesinde yayına giren, yorum yapan, beğenen ya da hediye atan herkes (şehir seçmeyenler dahil) ve tüm canlı sohbet. Ayrıntılar: [Admin / Test Paneli](#admin--test-paneli-admin).
 - **Her Yerden Yayın:** TikTok LIVE Studio için tek komutla Cloudflare tüneli (`npm run tunnel`, Windows/macOS çift tıklama başlatıcıları) ve telefon / iPad ekran paylaşımı için yatay oyun modu (`?phone=1`), panelde QR kodla. Ayrıntılar: [Telefondan Yayın](#telefondan-yayın-tiktok-ekran-paylaşımı) ve [TikTok LIVE Studio Kurulumu](#tiktok-live-studio-kurulumu-cloudflare-tüneli).
+- **Yeni İzleyici Karşılama:** Yayına ilk kez giren izleyici oyunu kendi başına anlar: haritanın üstünde **"Nasıl oynanır?"** kartı, alt bantta dönen kısa kurallar ve yayına girenlere **"Hoş geldin @ali! Şehrini yorumlara yaz"** bildirimi. Ayrıntılar: [Yeni İzleyici Karşılama](#yeni-izleyici-karşılama).
 - **Canlı Liderlik ve Devralma (Takeover):** `#1` sıradaki şehir el değiştirdiğinde canlı yayın ekranında özel **Liderlik Değişti** bildirimi tetiklenir.
 - **Dahili Demo Bot & Manuel Simülatör:** Canlı yayın açmadan önce tüm mekanikleri test etmek için 4 farklı hızda (`Yavaş`, `Normal`, `Hızlı`, `Kaos`) Türkçe izleyici botu ve tek tıkla yorum/hediye test araçları.
 - **OBS Studio & 9:16 Dikey Yayın Desteği:** Şeffaf arka plan, yeşil perde (chroma key) ve TikTok Live güvenli alan (safe zone) uyumlu yerleşim.
@@ -178,6 +179,25 @@ Eğer `git pull` yaptığınızda güncellemeler gelmiyorsa:
 | `sound` | `0`, `1` | `1` olduğunda Web Audio ses efektlerini başlangıçta aktif eder |
 | `phone` | `0`, `1` | `1` olduğunda **telefon yayın modu**: kontroller gizli, ekranın tamamını doldurur; varsayılan **yatay** (TikTok oyun modu) (bkz. Telefondan Yayın) |
 | `orient` | `landscape` (varsayılan), `portrait` | Yalnızca `phone=1` ile: `portrait` dikey 9:16 telefon yayını |
+| `welcome` | `1` (varsayılan), `0` | `0` olduğunda yayına girenlere **hoş geldin** bildirimi gösterilmez |
+| `howto` | `1` (varsayılan), `0` | `0` olduğunda **"Nasıl oynanır?"** kurallar kartı ve dönen kural satırları gösterilmez |
+
+---
+
+## Yeni İzleyici Karşılama
+
+Canlı yayını ilk kez açan izleyici, yayıncı kuralları tekrar tekrar anlatmadan oyunu anlasın diye ekranda (yalnızca oyunun kendi görüntüsünde) şunlar gösterilir. TikTok'a hiçbir mesaj gönderilmez.
+
+- **"Nasıl oynanır?" kartı (haritanın ortasında):**
+  1. 🏙️ **Şehrini yaz:** yoruma şehrini ya da plakasını yaz (`İzmir`, `34`)
+  2. ❤️ **Beğen:** turdaki ilk beğenin +1 ev, şehirde her 100 beğeni +1 ev
+  3. 🎁 **Hediye gönder:** 🌹 +1 · 🍩 +10 · 🦁 +250 ev
+  4. 🏆 **Kazan:** tur sonunda en çok evi olan şehir şampiyon olur
+
+  Harita boşken (tur başında) kart sürekli görünür; ilk ev kurulunca kaybolur ve sonra **3 dakikada bir 12 saniye** geri gelir. Şampiyon ekranında gösterilmez. iPad'de sağ sütundaki kalıcı "Nasıl oynanır?" kartı aynı kuralları gösterir.
+- **Dönen kural satırları:** 16:9'da alttaki **KATIL** bandı 8 saniyede bir sıradaki kuralı gösterir (beğeni, hediye değerleri, takip/paylaşım, sabotaj ve kalkan, altın dakika, takım ateşi). 9:16'da alt bant 30 saniyede bir 7 saniyeliğine bir kural gösterir, sonra canlı akışa döner; yeni bir olay gelirse olay öncelikli.
+- **Hoş geldin bildirimi:** Yayına giren izleyiciye haritanın üst kenarında **"👋 Hoş geldin Ali! 👉 Şehrini yorumlara yaz, takımına katıl"**. Aynı anda girenler tek bildirimde selamlanır (**"Hoş geldiniz Ali, Ece ve 3 kişi daha!"**); en fazla 8 saniyede bir bildirim çıkar, aynı kişi 10 dakika içinde tekrar selamlanmaz. Şehri olan izleyiciye **"Tekrar hoş geldin! İzmir takımı seni bekliyor"** denir. Bildirim ilk 3 kartını, hediye şeridini ve alt bandı kapatmaz; liderlik değişince hemen çekilir.
+- **Açma / kapatma:** Yayıncı Paneli → **Yeni izleyici karşılama** bölümündeki **Hoş geldin mesajları** ve **Kurallar kartı** düğmeleri (bu tarayıcıda hatırlanır). OBS ve telefon için linke `&welcome=0` ve/veya `&howto=0` ekleyin; panelden kapattığınızda kopyalanan OBS linkine kendiliğinden eklenir.
 
 ---
 
@@ -351,7 +371,7 @@ sehirler-yarisiyor/
 │   ├── tiktok-bridge-v3.test.js  # Gerçek TikTok (proto v3) mesajlarıyla bağlantı testleri
 │   ├── tunnel.test.js            # Cloudflare tüneli yardımcıları
 │   ├── phone-mode.test.js        # Telefon sahnesi, QR kod, ağ linkleri
-│   ├── frontend-helpers.test.js  # Tarayıcı yardımcıları (Türkçe ek uyumu)
+│   ├── frontend-helpers.test.js  # Tarayıcı yardımcıları (Türkçe ek uyumu, ekrandaki kuralların oyunla uyumu)
 │   ├── release.test.js           # CHANGELOG ve sürüm kuralları
 │   └── ui/screens.test.js        # Otomatik ekran testleri (hata, taşma, gizli öğe, bant çakışması)
 └── .github/                      # PR testleri, otomatik birleştirme, PR şablonu

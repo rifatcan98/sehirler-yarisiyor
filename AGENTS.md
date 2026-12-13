@@ -32,6 +32,7 @@ This document equips future AI coding agents and human contributors with the exa
 - The 9:16 layout is designed on a fixed `480 × 853.33px` stage. When the window fits it at scale ≥ 1, `stage-scaler.js` sets `data-stage="scaled"` and `--stage-scale`, and the stage is scaled with `transform` (fixed overlays then live inside the stage). Inside the scaled stage never use `vw`/`vh`/`dvh`: use stage pixels (e.g. `calc(853.333px * 0.125)` for the top safe zone). Narrower windows keep the fluid layout (`data-stage="fluid"`).
 - **Phone broadcast mode (`?phone=1`, `data-phone="1"`):** for TikTok screen-share LIVE from the phone app. It forces `layout=9x16` + `obs=1`, always scales the stage (also below 1) and stretches its height to the phone's aspect via the inline `--stage-h` (`computePhoneStage()`). Scaled-stage CSS must therefore use `var(--stage-h, 853.333px)`, never a hard-coded `853.333px`. `phone-mode.js` shows a start card at `<body>` level (outside the stage), requests fullscreen / screen wake lock on the user's tap and sets `data-phone-live="1"`, after which the stage ignores pointer events. Phone mode is **landscape by default** (`data-orient="landscape"`; `?phone=1&orient=portrait` for vertical) because TikTok's mobile gaming LIVE streams the screen sideways: the layout stays `9x16` (compact components), but `.app-shell[data-layout="9x16"][data-orient="landscape"]` re-arranges them in a grid (map left; podium + gift strip right; header top; ticker bottom) on a 746.67 × 420 stage stretched to the phone via inline `--stage-w` / `--stage-h` (`computeLandscapeStage()`). While a landscape-mode phone is held upright, a CSS `(orientation: portrait)` prompt (`.phone-rotate`) covers the screen. Landscape stages at least `TALL_LANDSCAPE_STAGE_HEIGHT` (480) tall (iPad 4:3) get `data-stage-tall="1"` and show the `.howto-card` ("Nasıl oynanır?") in the right column; banners are centred over the map (`left: calc(50% - 104px)`).
 - OBS background modes (`data-bg`) must also be set on `<html>`, which paints the page canvas; otherwise `bg=transparent` is opaque in OBS.
+- **Newcomer onboarding (`public/js/onboarding.js`):** the game rules live **only** in `HOW_TO_STEPS` (rules card, iPad `.howto-card`) and `HOW_TO_TIPS` (rotating lines); `tests/frontend-helpers.test.js` checks their numbers against the engine and the gift catalog, so change both together. The rules card (`#rules-card`) and the welcome toast (`#welcome-toast`) live inside `.map-canvas-wrap` and must never cover the top-3 cards, header, gift strip or ticker (screen tests check it). The toast is batched/rate-limited (`WelcomeQueue`), sets `data-welcome="1"` on the app (hides the close-race banner) and gives way to a takeover alert. `?welcome=0` / `?howto=0` (and the Streamer Panel toggles, `localStorage` `sy_welcome` / `sy_howto`) switch them off; the copied OBS link carries a switched-off setting. Overlay only: never post to TikTok.
 
 ### 2.4 Documentation & Versioning (MANDATORY — never skip)
 This rule is absolute: a change is not finished, and a PR is not ready, until its documentation is written **in the same PR**. "I will document it later", "it is only a small fix" and "the tests pass" are not exceptions.
@@ -89,9 +90,9 @@ sehirler-yarisiyor/
 │   ├── tunnel.test.js            # scripts/tunnel.js pure helpers
 │   ├── phone-mode.test.js        # phone stage math, QR encoder, LAN links, /api/network, manifest
 │   ├── tiktok-bridge-v3.test.js  # TikTokBridge with real tiktok-live-proto/v3 messages (chat, likes, gifts → engine)
-│   ├── frontend-helpers.test.js  # Browser helpers importable in Node (withDative vowel harmony for all 81 cities)
+│   ├── frontend-helpers.test.js  # Browser helpers importable in Node (withDative for all 81 cities; onboarding rules vs. engine, welcome batching)
 │   ├── release.test.js           # §2.4 rules: CHANGELOG, package.json, package-lock.json and server version agree
-│   └── ui/screens.test.js        # npm run test:ui: every layout + admin in headless Chromium (errors, hidden, cropping, banners, CSS classes)
+│   └── ui/screens.test.js        # npm run test:ui: every layout + admin in headless Chromium (errors, hidden, cropping, banners, CSS classes, onboarding)
 └── public/
     ├── index.html                # Semantic HTML5 shell & DOM contract
     ├── admin.html                # Admin / Test Panel served at GET /admin
@@ -116,6 +117,7 @@ sehirler-yarisiyor/
         ├── streamer-panel.js     # Live @user connect, bot controls, manual sim, OBS URL copy
         ├── stage-scaler.js       # Scales the 480×853 9:16 stage to fill OBS 1080×1920 / large windows / phone mode
         ├── phone-mode.js         # ?phone=1 start card, fullscreen, screen wake lock
+        ├── onboarding.js         # Newcomer onboarding: "Nasıl oynanır?" rules card, rotating how-to lines, welcome toast (viewer:enter)
         ├── qr-code.js            # Dependency-free QR encoder (byte mode, level M, v1–10) for the panel's phone link
         └── app.js                # Bootstrap, URL query param parser, module wiring
 ```
@@ -176,7 +178,7 @@ Every frame is a JSON envelope `{ "type": string, "data": object }`:
   - `timer:tick`: `{ round, durationSec, remainingSec, running, isGoldenMinute, multiplier }`.
   - `round:ended`: Round summary (`champion`, `mvp`, `winStreak`, `topCities`, `topBuilders`, `nextRoundInSec`).
   - `chat:message`: every viewer comment (same shape as `/api/comments` entries), also those that matched no city.
-  - `viewer:enter`: a viewer entered the LIVE (`username`, `nickname`, `avatarUrl`, `visits`, `joinedCity`, `timestamp`).
+  - `viewer:enter`: a viewer entered the LIVE (`username`, `nickname`, `avatarUrl`, `visits`, `joinedCity`, `timestamp`); the admin audience view and the game screen's welcome toast use it.
   - `viewer:activity`: a like / follow / share was logged, also when it built nothing (`type`, `username`, `count`, `timestamp`); the admin audience view refreshes on it.
   - `tiktok:status`: `{ state: "disconnected"|"connecting"|"connected"|"error", username, roomId, message, updatedAt }`.
   - `sim:status`: `{ enabled, speed, intervalMs }`.

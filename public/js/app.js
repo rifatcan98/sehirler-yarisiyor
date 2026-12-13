@@ -1,7 +1,7 @@
 /**
  * Şehirler Yarışıyor — Main Application Entry Point
  *
- * Parses URL query params (?layout=9x16|16x9&obs=1&bg=transparent|chroma&demo=1&safezone=1&sound=1&phone=1&orient=portrait&admin=TOKEN),
+ * Parses URL query params (?layout=9x16|16x9&obs=1&bg=transparent|chroma&demo=1&safezone=1&sound=1&phone=1&orient=portrait&welcome=0&howto=0&admin=TOKEN),
  * initializes the 81-province Turkey SVG Map Renderer, Broadcast HUD Controller,
  * WebSocket Client, SoundFX synthesizer, and Streamer Control Panel.
  */
@@ -14,6 +14,7 @@ import { SoundFX } from "./sound-fx.js";
 import { initStageScaler } from "./stage-scaler.js";
 import { captureAdminToken } from "./admin-token.js";
 import { initPhoneMode } from "./phone-mode.js";
+import { Onboarding } from "./onboarding.js";
 
 function parseInitialConfig() {
   captureAdminToken();
@@ -29,9 +30,13 @@ function parseInitialConfig() {
 
   let savedLayout = "";
   let savedSound = false;
+  let savedWelcome = null;
+  let savedHowto = null;
   try {
     savedLayout = localStorage.getItem("sy_layout") || "";
     savedSound = localStorage.getItem("sy_sound") === "1";
+    savedWelcome = localStorage.getItem("sy_welcome");
+    savedHowto = localStorage.getItem("sy_howto");
   } catch {
     // ignore storage restrictions (e.g. sandboxed OBS contexts)
   }
@@ -55,7 +60,13 @@ function parseInitialConfig() {
   const soundEnabled =
     rawSound === "1" ? true : rawSound === "0" || obs ? false : savedSound;
 
-  return { layout, bg, obs, demo, safezone, soundEnabled, phone, orient };
+  // Newcomer onboarding (welcome toast, rules card / how-to lines): on by
+  // default; ?welcome=0 / ?howto=0 turn them off (OBS has its own storage).
+  const onOff = (raw, saved) => (raw === "0" || raw === "false" ? false : raw === "1" || raw === "true" ? true : saved !== "0");
+  const welcome = onOff(params.get("welcome"), obs ? null : savedWelcome);
+  const howto = onOff(params.get("howto"), obs ? null : savedHowto);
+
+  return { layout, bg, obs, demo, safezone, soundEnabled, phone, orient, welcome, howto };
 }
 
 function bootstrap() {
@@ -69,6 +80,7 @@ function bootstrap() {
 
   const soundFx = new SoundFX({ enabled: config.soundEnabled });
   const hud = new HudController();
+  const onboarding = new Onboarding({ welcome: config.welcome, howto: config.howto });
 
   let streamerPanel = null;
 
@@ -104,6 +116,7 @@ function bootstrap() {
         case "state:sync":
           mapRenderer.syncState(data);
           hud.syncState(data);
+          onboarding.updateBoard(data);
           streamerPanel?.syncSimulation(data?.simulation);
           streamerPanel?.syncTikTok(data?.tiktok);
           streamerPanel?.syncTimer?.(data?.timer);
@@ -128,6 +141,7 @@ function bootstrap() {
             hud.updateTimer(data.timer);
             streamerPanel?.syncTimer?.(data.timer);
           }
+          onboarding.updateBoard(data);
           hud.prependActivity({ ...data, type: "city:build" });
           soundFx.playBuild(Number(data?.housesAdded ?? 1));
           break;
@@ -138,6 +152,7 @@ function bootstrap() {
           if (Array.isArray(data?.topCities)) hud.renderTopCities(data.topCities);
           if (Array.isArray(data?.topBuilders)) hud.renderTopBuilders(data.topBuilders);
           if ("closeRace" in (data || {})) hud.updateCloseRace(data.closeRace);
+          onboarding.updateBoard(data);
           hud.prependActivity({ ...data, type: "city:sabotage" });
           // A fizzled sabotage (no rival had houses) damaged nothing.
           if (!data?.fizzled) soundFx.playSabotage?.(Boolean(data?.blocked));
@@ -160,6 +175,10 @@ function bootstrap() {
         case "timer:tick":
           hud.updateTimer(data);
           streamerPanel?.syncTimer?.(data);
+          break;
+
+        case "viewer:enter":
+          onboarding.handleViewerEnter(data);
           break;
 
         case "round:ended":
@@ -187,6 +206,7 @@ function bootstrap() {
     wsClient,
     soundFx,
     initialConfig: config,
+    onConfigChange: (cfg) => onboarding.setOptions({ welcome: cfg.welcome, howto: cfg.howto }),
   });
 
   wsClient.onControlDenied = (message) => streamerPanel?.showNotice(message, true);
@@ -209,6 +229,7 @@ function bootstrap() {
     wsClient,
     streamerPanel,
     soundFx,
+    onboarding,
   };
 }
 

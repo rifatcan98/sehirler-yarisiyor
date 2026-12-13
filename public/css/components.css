@@ -1236,9 +1236,191 @@ body[data-layout="9x16"] .stat-value,
 }
 
 /* Both banners use the same slot: hide the close-race banner while the
-   short-lived takeover alert is on screen. */
-.takeover-banner.is-visible ~ .close-race-banner {
+   short-lived takeover alert is on screen. The welcome toast (top of the map)
+   can touch that slot too, so it hides the close-race banner as well. */
+.takeover-banner.is-visible ~ .close-race-banner,
+.app-shell[data-welcome="1"] .close-race-banner {
   visibility: hidden;
+}
+
+/* === WELCOME TOAST (viewer:enter, onboarding.js) === */
+.welcome-toast {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translate(-50%, -8px);
+  opacity: 0;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(13, 38, 52, 0.96);
+  border: 1px solid rgba(61, 194, 160, 0.75);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+  color: var(--text-primary);
+  pointer-events: none;
+  max-width: min(calc(100% - 24px), 460px);
+  transition: opacity 220ms ease, transform 260ms ease;
+}
+
+.welcome-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.welcome-toast__wave {
+  font-size: 20px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.welcome-toast__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.welcome-toast__copy strong {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.welcome-toast__copy span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+[data-layout="9x16"] .welcome-toast {
+  top: 2px;
+  gap: 7px;
+  padding: 4px 10px;
+}
+
+[data-layout="9x16"] .welcome-toast__wave {
+  font-size: 15px;
+}
+
+[data-layout="9x16"] .welcome-toast__copy strong {
+  font-size: 11.5px;
+}
+
+[data-layout="9x16"] .welcome-toast__copy span {
+  font-size: 10.5px;
+}
+
+/* === "NASIL OYNANIR?" RULES CARD over the map (onboarding.js) === */
+.rules-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -46%);
+  opacity: 0;
+  z-index: 6;
+  width: max-content;
+  max-width: min(calc(100% - 16px), 420px);
+  max-height: calc(100% - 8px);
+  overflow: hidden;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: rgba(11, 22, 34, 0.94);
+  border: 1px solid var(--rank-gold);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  transition: opacity 260ms ease, transform 300ms ease;
+}
+
+.rules-card.is-visible {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+
+.rules-card__title {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--rank-gold);
+  text-align: center;
+}
+
+.rules-card__steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rules-card__steps li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+}
+
+.rules-card__icon {
+  font-size: 18px;
+  line-height: 1;
+  text-align: center;
+}
+
+.rules-card__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+.rules-card__body b {
+  font-family: var(--font-display);
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+/* Compact 9:16 components: a smaller card over the smaller map. */
+[data-layout="9x16"] .rules-card {
+  padding: 8px 11px;
+}
+
+[data-layout="9x16"] .rules-card__title {
+  margin-bottom: 5px;
+  font-size: 13px;
+}
+
+[data-layout="9x16"] .rules-card__steps {
+  gap: 3px;
+}
+
+[data-layout="9x16"] .rules-card__steps li {
+  grid-template-columns: 18px minmax(0, 1fr);
+  column-gap: 6px;
+}
+
+[data-layout="9x16"] .rules-card__icon {
+  font-size: 14px;
+}
+
+[data-layout="9x16"] .rules-card__body {
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+
+[data-layout="9x16"] .rules-card__body b {
+  font-size: 11.5px;
+}
+
+/* iPad already shows the permanent "Nasıl oynanır?" card in its right column;
+   ?howto=0 turns the rules off. */
+.app-shell[data-stage-tall="1"] .rules-card,
+.app-shell[data-howto="0"] .rules-card {
+  display: none;
 }
 
 .close-race-dot {
@@ -1685,6 +1867,11 @@ body[data-phone-live="1"] .app-shell {
 @media (prefers-reduced-motion: reduce) {
   .close-race-dot {
     animation: none;
+  }
+
+  .welcome-toast,
+  .rules-card {
+    transition: none;
   }
 
   .phone-rotate__icon {

@@ -19,6 +19,9 @@ export class StreamerPanel {
       bg: initialConfig?.bg || "sea",
       obs: Boolean(initialConfig?.obs),
       safezone: Boolean(initialConfig?.safezone),
+      // Newcomer onboarding on screen (onboarding.js): welcome toast, rules.
+      welcome: initialConfig?.welcome !== false,
+      howto: initialConfig?.howto !== false,
     };
     this.onConfigChange =
       typeof onConfigChange === "function" ? onConfigChange : () => {};
@@ -73,6 +76,8 @@ export class StreamerPanel {
       controlLayout: document.getElementById("control-layout"),
       controlBg: document.getElementById("control-bg"),
       btnSafezoneToggle: document.getElementById("btn-safezone-toggle"),
+      btnWelcomeToggle: document.getElementById("btn-welcome-toggle"),
+      btnHowtoToggle: document.getElementById("btn-howto-toggle"),
       inputObsUrl: document.getElementById("input-obs-url"),
       btnCopyObsUrl: document.getElementById("btn-copy-obs-url"),
       publicUrlGroup: document.getElementById("public-url-group"),
@@ -259,6 +264,22 @@ export class StreamerPanel {
       this.config.safezone = !this.config.safezone;
       this.applyConfig();
     });
+
+    // Newcomer onboarding toggles (saved for this browser; OBS uses the URL)
+    for (const [btn, key, storageKey] of [
+      [this.el.btnWelcomeToggle, "welcome", "sy_welcome"],
+      [this.el.btnHowtoToggle, "howto", "sy_howto"],
+    ]) {
+      btn?.addEventListener("click", () => {
+        this.config[key] = !this.config[key];
+        try {
+          localStorage.setItem(storageKey, this.config[key] ? "1" : "0");
+        } catch {
+          // storage restricted: the toggle still works for this session
+        }
+        this.applyConfig();
+      });
+    }
 
     // Free interaction tests (likes / follow / share)
     document.querySelectorAll(".quick-social-btn[data-quick-social]").forEach((btn) => {
@@ -510,6 +531,15 @@ export class StreamerPanel {
       this.el.btnSafezoneToggle.setAttribute("aria-pressed", String(this.config.safezone));
     }
 
+    for (const [btn, on] of [
+      [this.el.btnWelcomeToggle, this.config.welcome],
+      [this.el.btnHowtoToggle, this.config.howto],
+    ]) {
+      if (!btn) continue;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", String(on));
+    }
+
     if (this.el.inputObsUrl) {
       this.el.inputObsUrl.value = this._buildObsUrl();
     }
@@ -569,6 +599,9 @@ export class StreamerPanel {
     if (this.config.bg !== "sea") {
       params.set("bg", this.config.bg);
     }
+    // Onboarding is on by default; carry a switched-off setting to OBS.
+    if (!this.config.welcome) params.set("welcome", "0");
+    if (!this.config.howto) params.set("howto", "0");
     return `${base}?${params.toString()}`;
   }
 

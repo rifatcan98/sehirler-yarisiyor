@@ -242,6 +242,23 @@
             <g id="map-labels" class="map-labels"></g>
           </svg>
 
+          <!-- Welcome toast at the top edge of the map (viewer:enter, batched;
+               onboarding.js). Never over the top-3 cards or TikTok's UI zones. -->
+          <div id="welcome-toast" class="welcome-toast" role="status" aria-live="polite" aria-atomic="true" hidden>
+            <span class="welcome-toast__wave" aria-hidden="true">👋</span>
+            <span class="welcome-toast__copy">
+              <strong id="welcome-toast-title">Hoş geldin!</strong>
+              <span id="welcome-toast-text">Şehrini yorumlara yaz, takımına katıl</span>
+            </span>
+          </div>
+
+          <!-- "Nasıl oynanır?" rules card over the map (onboarding.js): always on an
+               empty board, then every few minutes; steps come from HOW_TO_STEPS -->
+          <section id="rules-card" class="rules-card" aria-labelledby="rules-card-title" aria-hidden="true">
+            <h2 id="rules-card-title" class="rules-card__title">Nasıl oynanır?</h2>
+            <ol id="rules-card-steps" class="rules-card__steps"></ol>
+          </section>
+
           <!-- Burst-safe floating +Ev / Gift badges container (max 24 pooled nodes) -->
           <div id="map-burst-layer" class="map-burst-layer" aria-hidden="true"></div>
 
@@ -608,6 +625,14 @@
             >
               TikTok 9:16 Güvenli Alan Kılavuzu
             </button>
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">Yeni izleyici karşılama (ekranda)</span>
+            <div class="form-row">
+              <button id="btn-welcome-toggle" type="button" class="btn btn-ghost btn-sm" aria-pressed="true">Hoş geldin mesajları</button>
+              <button id="btn-howto-toggle" type="button" class="btn btn-ghost btn-sm" aria-pressed="true">Kurallar kartı</button>
+            </div>
           </div>
 
           <div class="form-group">
