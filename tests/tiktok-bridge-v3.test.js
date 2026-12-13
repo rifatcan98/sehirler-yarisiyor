@@ -114,6 +114,7 @@ describe('TikTokBridge: tiktok-live-connector 2.6 (proto v3) messages', () => {
     bridge.on('comment', (p) => engine.handleComment(p));
     bridge.on('gift', (p) => engine.handleGift(p));
     bridge.on('social', (p) => engine.handleSocial(p));
+    bridge.on('member', (p) => engine.handleViewerEnter(p));
     try {
       await bridge.connect('yayinci');
       connection.emit('chat', wire(proto.WebcastChatMessage, { content: 'İzmir', user: ayse }));
@@ -127,12 +128,18 @@ describe('TikTokBridge: tiktok-live-connector 2.6 (proto v3) messages', () => {
         wire(proto.WebcastGiftMessage, { giftId: '5655', repeatCount: 2, repeatEnd: 1, groupId: '1', user: ayse, gift: rose })
       );
       const izmir = engine.getSnapshot().cities['35'];
-      assert.ok(izmir.houses >= 3, `İzmir should have 1 like house + 2 rose houses, got ${izmir.houses}`);
+      // First like of the round +1, 100 city likes +1, 2 roses +2.
+      assert.equal(izmir.houses, 4);
 
       // The server window shows the first event of each kind, once.
       connection.emit('chat', wire(proto.WebcastChatMessage, { content: 'Ankara', user: ayse }));
       assert.equal(logged.length, 3);
       assert.match(logged[0], /ilk yorum geldi: @ayse_35: İzmir/);
+
+      // WebcastEvent.MEMBER is wired: a LIVE entry reaches the audience log.
+      connection.emit('member', wire(proto.WebcastMemberMessage, { user: ayse, action: 1, memberCount: 40 }));
+      assert.equal(engine.getViewers({}).viewers[0]?.username, 'ayse_35');
+      assert.equal(engine.getViewers({}).viewers[0]?.visits, 1);
     } finally {
       await bridge.disconnect({ silent: true });
       engine.destroy();

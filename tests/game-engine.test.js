@@ -1386,3 +1386,85 @@ describe('Audit fixes: gift names', () => {
     assert.equal(resolveGift({ giftId: 'TİKTOK' }).id, resolveGift({ giftName: 'TikTok' }).id);
   });
 });
+
+describe('Audit fixes: untested REST / WS paths', () => {
+  class FakeConnection extends EventEmitter {
+    async connect() {
+      return { roomId: '42' };
+    }
+    async disconnect() {}
+  }
+  const instance = createAppServer({
+    engine: new GameEngine({ maxViewers: 3, autoAdvanceDelayMs: 0 }),
+    tiktok: new TikTokBridge({ logger: null, ConnectionClass: FakeConnection })
+  });
+  let baseUrl;
+  const post = (p, body = {}) =>
+    fetch(baseUrl + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  after(async () => {
+    await instance.close();
+  });
+
+  it('enter, timer, tiktok connect/disconnect, viewer filters and eviction', async () => {
+    await new Promise((resolve) => instance.server.listen(0, '127.0.0.1', resolve));
+    baseUrl = `http://127.0.0.1:${instance.server.address().port}`;
+
+    // POST /api/simulate/enter → WS viewer:enter
+    const ws = new WebSocket(baseUrl.replace('http', 'ws'));
+    const frames = [];
+    await new Promise((resolve, reject) => {
+      ws.once('error', reject);
+      ws.on('message', (raw) => {
+        frames.push(JSON.parse(String(raw)));
+        resolve();
+      });
+    });
+    const enter = await (await post('/api/simulate/enter', { username: 'canli_ali', nickname: 'Ali' })).json();
+    assert.equal(enter.ok, true);
+    assert.equal(enter.event.username, 'canli_ali');
+    assert.equal((await post('/api/simulate/enter', {})).status, 400);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.ok(frames.some((f) => f.type === 'viewer:enter' && f.data.username === 'canli_ali'));
+
+    // A like without a city is only logged, but reaches the admin over WS.
+    await post('/api/simulate/social', { username: 'canli_ali', type: 'like', count: 3 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.ok(frames.some((f) => f.type === 'viewer:activity' && f.data.username === 'canli_ali'));
+    ws.close();
+
+    // getViewers live / test filters
+    await post('/api/simulate/comment', { username: 'test_ist', text: '34' });
+    const viewers = await (await fetch(`${baseUrl}/api/viewers?filter=test`)).json();
+    assert.deepEqual(viewers.viewers.map((v) => v.username), ['test_ist']);
+    assert.equal(viewers.counts.live, 1);
+    assert.equal(viewers.counts.test, 1);
+    const live = await (await fetch(`${baseUrl}/api/viewers?filter=live&sort=valueOf`)).json();
+    assert.deepEqual(live.viewers.map((v) => v.username), ['canli_ali']);
+
+    // maxViewers (3): the oldest activity is evicted
+    await post('/api/simulate/enter', { username: 'ucuncu' });
+    await post('/api/simulate/enter', { username: 'dorduncu' });
+    const all = await (await fetch(`${baseUrl}/api/viewers`)).json();
+    assert.equal(all.total, 3);
+    assert.ok(!all.viewers.some((v) => v.username === 'canli_ali'));
+
+    // POST /api/game/timer
+    const timer = await (await post('/api/game/timer', { durationSec: 120, running: false })).json();
+    assert.equal(timer.ok, true);
+    assert.equal(timer.timer.durationSec, 120);
+    assert.equal(timer.timer.running, false);
+
+    // POST /api/tiktok/connect / disconnect
+    assert.equal((await post('/api/tiktok/connect', {})).status, 400);
+    const conn = await (await post('/api/tiktok/connect', { username: '@yayinci' })).json();
+    assert.equal(conn.tiktok.state, 'connected');
+    assert.equal(conn.tiktok.roomId, '42');
+    const disc = await (await post('/api/tiktok/disconnect')).json();
+    assert.equal(disc.tiktok.state, 'disconnected');
+
+    // POST /api/game/reset carries publicUrl like state:sync
+    const reset = await (await post('/api/game/reset')).json();
+    assert.ok('publicUrl' in reset.state);
+  });
+});
