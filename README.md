@@ -12,7 +12,7 @@ Windows 10/11 ve macOS (Apple Silicon / Intel) üzerinde sıfır derleme (sıfı
 - **Türkçe Yerel Dil (`tr-TR`) Akıllı Yorum Eşleştirme:**
   - Şehir adı: `İstanbul`, `istanbul`, `İSTANBUL`, `Şanlıurfa`, `Diyarbakır`, `Iğdır`, `Ağrı`, `Muğla`, `Çanakkale`
   - Komutlar: `!katil 34`, `!katıl istanbul`, `!KATİL 06`, `!sehir Ankara`, `!şehir izmir` (`sehirde`, `ilk` gibi kelimeler komut sayılmaz)
-  - Plaka kodları: `34`, `06`, `35`, `61`
+  - Plaka kodları: `34`, `06`, `35`, `61`. Plaka yalnızca **tek başına** yazılırsa ya da `!` / `/` ile başlayan bir komutta (`!il 1`, `/şehir 10`) geçerlidir; "il 1. sırada", "şehir 10 numara", "34 yaşındayım" gibi cümleler şehre katmaz. Ön eksiz `şehir ankara` gibi şehir adları çalışmaya devam eder.
   - Yaygın kısaltmalar ve lakaplar: `urfa`, `antep`, `maras`, `afyon`, `icel`, `izmit`, `adapazari`, `antakya`, `ist`
 - **Hediye → Yapı Kademeleri & Şehir Seviyeleri:**
   - `Gül` / `TikTok` / `Dondurma` (`1 coin`) → **+1 Ev** (`Kulübe`)
@@ -31,6 +31,8 @@ Windows 10/11 ve macOS (Apple Silicon / Intel) üzerinde sıfır derleme (sıfı
 - **Ücretsiz Etkileşimler (v1.2):** Hediye göndermeyen izleyiciler de şehrine katkı verir. Şehrini yazan izleyicinin **turdaki ilk beğenisi** hemen **+1 Ev** kurar; ayrıca şehirdeki toplam her `100 ❤️ Beğeni` **+1 Ev**, `➕ Takip` **+1 Ev** (tur başına 1 kez), `🔁 Paylaşım` **+1 Ev** (tur başına en fazla 3). Kişi başı tur sınırı: `2000` beğeni. Yalnızca bir şehre katılmış izleyiciler sayılır; beğeni hediye sıralamasına (İnşaatçılar, Belediye Başkanı) yazılmaz.
 - **Otomatik Kayıt (v1.2):** Oyun durumu `data/state.json` dosyasına otomatik kaydedilir. Sunucu kapanırsa (pencere kapandı, bilgisayar yeniden başladı) `npm start` ile aynı turdan devam edilir; süre duraklatılmış olarak döner ve ilk hediyeyle ya da panelden yeniden başlar.
 - **Güvenli Kontrol Paneli (v1.2):** Tur sıfırlama, TikTok bağlantısı, demo bot ve test butonları yalnızca yayın bilgisayarından çalışır. Aynı Wi-Fi'deki başka cihazlar OBS görünümünü izleyebilir ama oyunu değiştiremez; başka sitelerden gelen istekler de reddedilir.
+- **Admin / Test Paneli ve İzleyici Ekranı:** `/admin` adresinde izleyici adına yorum/hediye/beğeni testi, tek tık senaryolar, canlı önizleme ve olay günlüğü; **İzleyiciler & Yorumlar** sekmesinde yayına giren, yorum yapan, beğenen ya da hediye atan herkes (şehir seçmeyenler dahil) ve tüm canlı sohbet. Ayrıntılar: [Admin / Test Paneli](#admin--test-paneli-admin).
+- **Her Yerden Yayın:** TikTok LIVE Studio için tek komutla Cloudflare tüneli (`npm run tunnel`, Windows/macOS çift tıklama başlatıcıları) ve telefon / iPad ekran paylaşımı için yatay oyun modu (`?phone=1`), panelde QR kodla. Ayrıntılar: [Telefondan Yayın](#telefondan-yayın-tiktok-ekran-paylaşımı) ve [TikTok LIVE Studio Kurulumu](#tiktok-live-studio-kurulumu-cloudflare-tüneli).
 - **Canlı Liderlik ve Devralma (Takeover):** `#1` sıradaki şehir el değiştirdiğinde canlı yayın ekranında özel **Liderlik Değişti** bildirimi tetiklenir.
 - **Dahili Demo Bot & Manuel Simülatör:** Canlı yayın açmadan önce tüm mekanikleri test etmek için 4 farklı hızda (`Yavaş`, `Normal`, `Hızlı`, `Kaos`) Türkçe izleyici botu ve tek tıkla yorum/hediye test araçları.
 - **OBS Studio & 9:16 Dikey Yayın Desteği:** Şeffaf arka plan, yeşil perde (chroma key) ve TikTok Live güvenli alan (safe zone) uyumlu yerleşim.
@@ -314,6 +316,7 @@ npm start      # Üretim sunucusunu başlatır (node server/index.js)
 npm run dev    # Dosya değişikliklerinde otomatik yeniden başlatır (node --watch)
 npm run tunnel # Sunucu + Cloudflare tüneli (TikTok LIVE Studio için https linki)
 npm test       # Dahili node --test test paketini çalıştırır
+npm run release:check  # CHANGELOG ve sürüm numarası kurallarını kontrol eder
 ```
 
 ### Proje Yapısı
@@ -328,21 +331,46 @@ sehirler-yarisiyor/
 │   ├── tiktok-bridge.js  # tiktok-live-connector v2 sarmalayıcı (streak-delta, beğeni/takip/paylaşım)
 │   ├── state-store.js    # data/state.json otomatik kayıt (atomik yazma)
 │   ├── security.js       # Kontrol paneli erişim koruması (yerel / ADMIN_TOKEN / CSRF)
+│   ├── network.js        # Telefon linkleri (aynı Wi-Fi adresleri, GET /api/network)
 │   └── simulator.js      # Türkçe demo botu ve hız profilleri
 ├── scripts/
-│   └── tunnel.js         # npm run tunnel: cloudflared indir/başlat, TikTok LIVE Studio linki
+│   ├── tunnel.js         # npm run tunnel: cloudflared indir/başlat, TikTok LIVE Studio linki
+│   └── check-release.js  # npm run release:check: CHANGELOG ↔ sürüm kuralları
 ├── TikTok-Studio-Baslat.bat      # Windows: çift tıkla tünel + sunucu
 ├── TikTok-Studio-Baslat.command  # macOS: çift tıkla tünel + sunucu
 ├── public/
 │   ├── index.html        # Semantik HTML5 kabuğu ve 81 il SVG harita konteyneri
 │   ├── admin.html        # Admin / Test Paneli (/admin)
-│   ├── css/              # tokens.css, layout.css, components.css, map-animations.css
+│   ├── manifest.webmanifest + icons/  # "Ana Ekrana Ekle": telefon yayın modu
+│   ├── css/              # tokens.css, layout.css, components.css, map-animations.css, admin.css
 │   └── js/               # Yerel tarayıcı ES modülleri ve 81 il SVG harita yolları
-└── tests/
-    └── game-engine.test.js
+├── tests/
+│   ├── game-engine.test.js       # Oyun motoru, REST API ve WebSocket testleri
+│   ├── tiktok-bridge-v3.test.js  # Gerçek TikTok (proto v3) mesajlarıyla bağlantı testleri
+│   ├── tunnel.test.js            # Cloudflare tüneli yardımcıları
+│   ├── phone-mode.test.js        # Telefon sahnesi, QR kod, ağ linkleri
+│   ├── frontend-helpers.test.js  # Tarayıcı yardımcıları (Türkçe ek uyumu)
+│   └── release.test.js           # CHANGELOG ve sürüm kuralları
+└── .github/                      # PR testleri, otomatik birleştirme, PR şablonu
 ```
 
 Daha fazla teknik detay ve yol haritası için [AGENTS.md](./AGENTS.md), [ROADMAP.md](./ROADMAP.md) ve [CHANGELOG.md](./CHANGELOG.md) dosyalarına göz atabilirsiniz.
+
+### Katkı Kuralları: Sürüm ve Belgeler (zorunlu)
+
+Her PR (insan ya da yapay zekâ fark etmez) aşağıdakileri **aynı PR içinde** yapar; bu kural atlanamaz (ayrıntı: [AGENTS.md §2.4](./AGENTS.md)):
+
+1. **Sürüm numarası bir adım artırılır** (`vMAJOR.MINOR.PATCH`, örn. `v1.2.3`):
+   - **Sondaki sayı (PATCH)**: düzeltmeler ve ufak tefek güncellemeler → `1.2.3` → `1.2.4`
+   - **Ortadaki sayı (MINOR)**: orta ölçekli güncellemeler → `1.2.3` → `1.3.0` (sağındaki sayı `0` olur)
+   - **Baştaki sayı (MAJOR)**: büyük güncellemeler → `1.2.3` → `2.0.0` (diğer iki sayı `0` olur)
+   - Komut: `npm version X.Y.Z --no-git-tag-version`
+2. **`CHANGELOG.md`**: en üste yeni sürüm başlığı (`## [X.Y.Z] - YYYY-AA-GG`) ve yapılan **her** değişiklik.
+3. **`README.md`**: kullanıcının ya da yayıncının gördüğü / yaptığı bir şey değiştiyse.
+4. **`ROADMAP.md`**: planlanan bir madde tamamlandıysa, eklendiyse ya da değiştiyse.
+5. **`AGENTS.md`**: API / WebSocket sözleşmesi, dosya haritası ya da kurallar değiştiyse.
+
+`npm test` ve PR kontrolü (`npm run release:check`) bu kurallara uyulmazsa başarısız olur; testler geçmeyen PR otomatik birleştirilmez.
 
 ---
 

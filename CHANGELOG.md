@@ -5,28 +5,41 @@ All notable changes to **Şehirler Yarışıyor** will be documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+**Every pull request adds its own version entry here and raises the version by one step** (AGENTS.md §2.4, checked by `npm test` and the PR workflow):
+
+- **PATCH** `1.2.3` → `1.2.4`: fixes and small updates.
+- **MINOR** `1.2.3` → `1.3.0`: medium-sized updates (new features); PATCH goes back to `0`.
+- **MAJOR** `1.2.3` → `2.0.0`: big updates; MINOR and PATCH go back to `0`.
+
+Nothing is parked under `[Unreleased]`: the entry is written in the same PR as the change.
+
+## [1.8.3] - 2026-12-13
+
+_PR [#20](https://github.com/rifatcan98/sehirler-yarisiyor/pull/20)_
 
 ### Added
-- **Admin "İzleyiciler & Yorumlar" screen (`public/js/admin-viewers.js`, `GET /api/viewers`, `GET /api/comments`):** A second admin tab lists everyone the stream has seen (entered the LIVE, commented, liked or gifted; joined a city or not) with avatar, nickname, city, comment / like / gift / coin / house counts, last activity and last comment; search, filters (joined, without a city, live, test) and sorting; a detail card with the viewer's recent comments, a "who has no city yet" tip and **Bu izleyici olarak test et**; and the full live chat (also comments without a city) with join badges. New WebSocket events `chat:message` and `viewer:enter`; TikTok LIVE entries (`WebcastEvent.MEMBER`) are logged. The audience log survives round resets and restarts. New test scenario "Yeni gelenler" and `POST /api/simulate/enter`.
-- **First like = free house:** a viewer who joined a city now gets **+1 house for their first like of each round** (on top of the city-wide 100 likes = +1 house). Game screen, admin and README texts updated.
-- **iPad landscape broadcast:** the landscape phone mode fills 4:3 iPad screens; on these taller stages the right column shows a "Nasıl oynanır?" card for newcomers, and the takeover / close-race banners are centred over the map instead of covering the top-3 cards.
-- **ROADMAP: newcomer onboarding plan** (on-screen welcome, how-to, call-outs and question bubbles; streamer tools; optional browser voice) within TikTok's rules (no automated chat posting).
-- **Landscape phone broadcast (default for `?phone=1`):** TikTok's mobile gaming LIVE broadcasts the phone screen sideways, so the phone mode now opens in landscape: a big map on the left, the top 3 cities and gift values on the right, the header on top and the ticker at the bottom, scaled to fill the whole phone screen (746.67 × 420 design stretched to the phone's aspect ratio). Fullscreen locks the screen to landscape where the browser allows it, a "Telefonu yan çevirin" prompt appears while the phone is held upright, the start card gets a two-column layout on short landscape screens and the home-screen app is landscape. The Streamer Panel's phone QR code has a **Yatay (oyun modu) / Dikey** choice; `?phone=1&orient=portrait` keeps the vertical 9:16 phone broadcast.
-- **Phone broadcast mode (`?phone=1`, `public/js/phone-mode.js`):** For streamers who go LIVE from the TikTok phone app with screen sharing instead of TikTok LIVE Studio. The phone browser shows the 9:16 broadcast filling the whole screen (the stage is scaled to the phone and stretched to its taller aspect ratio, keeping proportional safe zones). A start card lists the steps (Do Not Disturb, start the screen-share LIVE, come back) and disappears on "Yayına Başla"; it enters fullscreen where possible (Android Chrome, re-entered on the next tap), keeps the screen awake with the Screen Wake Lock API on https, explains "Ana Ekrana Ekle" on iPhone, can turn on sound effects, and stops stray touches from opening map tooltips.
-- **Home-screen app (`public/manifest.webmanifest`, `public/icons/`):** "Ana Ekrana Ekle" opens the phone mode without browser bars (Android fullscreen, iOS `apple-mobile-web-app-capable`).
-- **Phone link + QR code in the Streamer Panel (`public/js/qr-code.js`, `GET /api/network`, `server/network.js`):** The panel shows the phone link for the same Wi-Fi (and the tunnel link when `npm run tunnel` is used) as a QR code to scan with the phone camera. The QR encoder is dependency-free. `/api/network` answers only the streamer's own PC, so private network addresses are never shown through the tunnel. `npm start` and `npm run tunnel` also print the phone links.
-- **TikTok LIVE Studio support through Cloudflare Tunnel (`npm run tunnel`, `scripts/tunnel.js`):** TikTok LIVE Studio's Link source refuses `localhost`, so one command now opens a free Cloudflare quick tunnel (`https://*.trycloudflare.com`), starts the game server and prints the 9:16 links (dark, transparent, chroma). `cloudflared` is found on `PATH` (winget / Homebrew) or downloaded automatically from the official GitHub release for Windows, macOS (Intel / Apple Silicon) and Linux, with a SHA-256 check. A fixed address is supported with a named tunnel (`CLOUDFLARE_TUNNEL_TOKEN` + `PUBLIC_URL`). Ctrl+C stops the tunnel and the server together (the server still saves its state).
-- **Double-click launchers:** `TikTok-Studio-Baslat.bat` (Windows) and `TikTok-Studio-Baslat.command` (macOS) install dependencies on first run and start the tunnel.
-- **TikTok LIVE Studio link in the Streamer Panel:** When started through the tunnel, the server knows its public address (`PUBLIC_URL`, exposed as `publicUrl` in `/api/health` and `state:sync`) and the panel shows a copyable TikTok LIVE Studio link.
-- **Admin / Test Panel at `/admin` (`public/admin.html`, `public/css/admin.css`, `public/js/admin.js`):** A full-page testing cockpit next to the broadcast. Pick any viewer (or add a `test_` viewer with a city) and act as them: comments, gifts ×1/×5/×10/×50, likes, follows and shares. Sabotage defaults to automatic targeting, exactly as on TikTok, with an optional fixed target for tests. After each action the panel explains what the server did (houses added and multipliers, who the meteor hit, shield blocks, fizzles, gifts queued during the champion screen, takeovers). Ten one-click scenarios (four-city start, close race, leadership change, meteor on the leader, shield block, team fire, golden minute, crowd join, like rain, round end + gift queue), round/timer/bot/TikTok controls with a two-click reset, a live 9:16 / 16:9 preview, the leaderboard and a filterable, pausable event log with raw JSON. Linked from the Streamer Panel ("Gelişmiş test paneli").
-- **`GET /api/players?limit=&search=` (`server/index.js`, `GameEngine.getPlayers()`):** Lists viewers and their city, newest first, with `tr-TR` case-insensitive search by username, nickname or city.
+- **Release rules are enforced (`scripts/check-release.js`, `tests/release.test.js`, `.github/workflows/pr-tests.yml`):** Every PR must add its own CHANGELOG entry and raise the version by exactly one step: PATCH (`1.2.3` → `1.2.4`) for fixes and small updates, MINOR (`1.3.0`, patch back to 0) for medium-sized updates, MAJOR (`2.0.0`, minor and patch back to 0) for big updates. `npm test` fails when the CHANGELOG, `package.json` and `package-lock.json` disagree, when a version is skipped or undated, or when changes are parked under `[Unreleased]`; the PR workflow also fails when the version is not one step above `main`. `npm run release:check` runs the same check locally.
+- **Documentation rule (AGENTS.md §2.4, mandatory):** every change is recorded where it belongs, in the same PR: CHANGELOG (always), README (anything users or streamers see or do), ROADMAP (planned or completed milestones), AGENTS.md (contracts, file map, rules). A pull request template (`.github/pull_request_template.md`) repeats the checklist.
 
 ### Changed
-- `captureAdminToken()` moved to `public/js/admin-token.js` so the game screen and the admin panel share it.
-- **9:16 fills the whole OBS frame (`public/js/stage-scaler.js`, `public/css/layout.css`):** The 9:16 TikTok view was capped at 480 px wide, so in the recommended `1080 × 1920` OBS Browser Source it filled only 44% of the frame and text was too small to read on TikTok. The 9:16 layout is now drawn on a fixed 480 × 853 stage and scaled to fit (×2.25 at 1080 × 1920, ×1.5 at 720 × 1280, also in desktop previews), keeping the same composition and safe zones. The takeover, close-race and champion overlays and the streamer drawer scale with it; phones keep the fluid layout.
-- **#1 takeover banner in 9:16 below TikTok's top bar:** It sat at the very top of the frame, under TikTok's streamer bar; it now appears just below the header, inside the safe zone.
-- The 9:16 gift strip and ticker now use the same 10 px side inset as the rest of the layout instead of touching the frame edge.
+- **CHANGELOG split per PR:** the changes of PRs #9–#19, which had piled up under `[Unreleased]` while the version stayed `1.2.0`, now have their own versions (`1.2.1` … `1.8.2`) following the rules above; #9 and #19 had no entry at all.
+- **One version source:** the server reads its version (`/api/health`, start banner) from `package.json` instead of a hard-coded copy; `package-lock.json` had fallen behind at `1.1.2` and is in sync again.
+- **README:** the plate rule after a command word (`!` / `/` needed), the admin / phone / TikTok LIVE Studio features in the feature list, an up-to-date project tree (all five test files, `network.js`, `check-release.js`) and a short contribution section.
+- **ROADMAP:** planned milestones no longer carry version numbers (`v1.3`, `v1.4`, `v2.0` would collide with the per-PR versions); completed items name the version that shipped them.
+
+## [1.8.2] - 2026-12-13
+
+_PR [#19](https://github.com/rifatcan98/sehirler-yarisiyor/pull/19)_
+
+### Added
+- **Tests for the remaining audit gaps:** the macOS `.tgz` cloudflared download through a real gzip stream (folder entry, ustar prefix, broken archives); a known viewer arriving under a new TikTok id (one first-like house, shared follow cap); social limits, the first-like flag, shields and team fire surviving a restart; the Demo Bot (every bot comment matches a city, every bot gift is in the catalog, start/stop/speed, 1500-tick chaos run within `MAX_SIM_VIEWERS`); `withDative()` vowel harmony for all 81 provinces (`tests/frontend-helpers.test.js`). Each new test was checked to fail when the code it covers is broken.
+
+### Changed
+- `scripts/tunnel.js`: unpacking the download moved into `unpackCloudflared()` (same behaviour). `server/simulator.js`: `WEIGHTED_GIFTS` and `FEATURED_CITY_COMMENTS` exported read-only (`Object.freeze`). `AGENTS.md` file map lists the new test file.
+
+## [1.8.1] - 2026-12-13
+
+_PR [#18](https://github.com/rifatcan98/sehirler-yarisiyor/pull/18)_
 
 ### Fixed
 - **Code & QA audit fixes (broadcast):** 9:16 gift strip was unstyled (`.gift-chip`), the gift legend reward wrapped to a second row and tier tags lost their badge colours, the takeover banner ran its text into one line, the close-race banner overlapped the takeover alert, the champion screen covered the streamer drawer, the map tooltip's "En İyi İnşaatçı" showed the last builder instead of the mayor, no `vw` inside the scaled 9:16 stage, both sound icons were drawn at once and the admin "Kes" button never hid (`[hidden]` now always wins over classes).
@@ -35,15 +48,95 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Server:** `GET /api/viewers?sort=hasOwnProperty` no longer returns 500; gifts queued between rounds and likes that build nothing are auto-saved; a state saved between rounds restores with the timer paused; `npm run tunnel` finds the URL even when cloudflared's output is split across chunks; `POST /api/game/reset` returns `publicUrl`; non-numeric `PORT` falls back to 3000.
 - **Admin:** scenarios no longer crash on an empty board; the audience view ignores stale answers, keeps focus (time cells update in place), fetches missed comments after a reconnect, refreshes on likes that build nothing (new WS event `viewer:activity`) and shows the selected viewer's team even when filtered out.
 - **Map & accessibility:** the house counter pill grows with the number and is centred, leader label highlight, switching city lowers the old city's player count, top-3 paths are only re-ordered when the order changes (no hover flicker), fizzled sabotage is silent, phone rotation / browser bar changes rescale the stage, the 9:16 letterbox keeps the studio colour, and drawer / bot / rotate-prompt ARIA states follow the UI.
+
+## [1.8.0] - 2026-12-13
+
+_PR [#17](https://github.com/rifatcan98/sehirler-yarisiyor/pull/17)_
+
+### Added
+- **Admin "İzleyiciler & Yorumlar" screen (`public/js/admin-viewers.js`, `GET /api/viewers`, `GET /api/comments`):** A second admin tab lists everyone the stream has seen (entered the LIVE, commented, liked or gifted; joined a city or not) with avatar, nickname, city, comment / like / gift / coin / house counts, last activity and last comment; search, filters (joined, without a city, live, test) and sorting; a detail card with the viewer's recent comments, a "who has no city yet" tip and **Bu izleyici olarak test et**; and the full live chat (also comments without a city) with join badges. New WebSocket events `chat:message` and `viewer:enter`; TikTok LIVE entries (`WebcastEvent.MEMBER`) are logged. The audience log survives round resets and restarts. New test scenario "Yeni gelenler" and `POST /api/simulate/enter`.
+- **First like = free house:** a viewer who joined a city now gets **+1 house for their first like of each round** (on top of the city-wide 100 likes = +1 house). Game screen, admin and README texts updated.
+- **iPad landscape broadcast:** the landscape phone mode fills 4:3 iPad screens; on these taller stages the right column shows a "Nasıl oynanır?" card for newcomers, and the takeover / close-race banners are centred over the map instead of covering the top-3 cards.
+- **ROADMAP: newcomer onboarding plan** (on-screen welcome, how-to, call-outs and question bubbles; streamer tools; optional browser voice) within TikTok's rules (no automated chat posting).
+
+### Fixed
 - **The same viewer appeared twice (`server/game-engine.js`):** Live TikTok messages do not always carry the same id field for one person, so a comment and a gift from one viewer could create two players in the same city (doubling the city's player count). An unknown id whose username already plays now resolves to that viewer (remembered as an alias), and saved duplicates are merged on restart.
+
+## [1.7.1] - 2026-12-12
+
+_PR [#16](https://github.com/rifatcan98/sehirler-yarisiyor/pull/16)_
+
+### Fixed
 - **Live viewers could not join: comments, likes and gifts were ignored (`server/tiktok-bridge.js`):** tiktok-live-connector 2.6 emits raw `tiktok-live-proto/v3` messages, where the chat text is `content` (was `comment`), the handle is `user.displayId` (was `user.uniqueId`), the id is `user.idStr` (was `user.userId`), the like batch is `count` (was `likeCount`) and gift details are in `gift` (was `giftDetails`). The bridge read only the old names, so every comment arrived empty and was dropped (nobody could pick a city), every like/follow/share was discarded for lack of a username and every gift was credited to one placeholder viewer "izleyici". The bridge now reads both shapes through `extractTikTokUser()`, and the server window prints the first comment / gift / like received after connecting, so the streamer can see that TikTok events arrive.
+
+## [1.7.0] - 2026-12-12
+
+_PR [#15](https://github.com/rifatcan98/sehirler-yarisiyor/pull/15)_
+
+### Added
+- **Landscape phone broadcast (default for `?phone=1`):** TikTok's mobile gaming LIVE broadcasts the phone screen sideways, so the phone mode now opens in landscape: a big map on the left, the top 3 cities and gift values on the right, the header on top and the ticker at the bottom, scaled to fill the whole phone screen (746.67 × 420 design stretched to the phone's aspect ratio). Fullscreen locks the screen to landscape where the browser allows it, a "Telefonu yan çevirin" prompt appears while the phone is held upright, the start card gets a two-column layout on short landscape screens and the home-screen app is landscape. The Streamer Panel's phone QR code has a **Yatay (oyun modu) / Dikey** choice; `?phone=1&orient=portrait` keeps the vertical 9:16 phone broadcast.
+
+## [1.6.0] - 2026-12-12
+
+_PR [#14](https://github.com/rifatcan98/sehirler-yarisiyor/pull/14)_
+
+### Added
+- **Phone broadcast mode (`?phone=1`, `public/js/phone-mode.js`):** For streamers who go LIVE from the TikTok phone app with screen sharing instead of TikTok LIVE Studio. The phone browser shows the 9:16 broadcast filling the whole screen (the stage is scaled to the phone and stretched to its taller aspect ratio, keeping proportional safe zones). A start card lists the steps (Do Not Disturb, start the screen-share LIVE, come back) and disappears on "Yayına Başla"; it enters fullscreen where possible (Android Chrome, re-entered on the next tap), keeps the screen awake with the Screen Wake Lock API on https, explains "Ana Ekrana Ekle" on iPhone, can turn on sound effects, and stops stray touches from opening map tooltips.
+- **Home-screen app (`public/manifest.webmanifest`, `public/icons/`):** "Ana Ekrana Ekle" opens the phone mode without browser bars (Android fullscreen, iOS `apple-mobile-web-app-capable`).
+- **Phone link + QR code in the Streamer Panel (`public/js/qr-code.js`, `GET /api/network`, `server/network.js`):** The panel shows the phone link for the same Wi-Fi (and the tunnel link when `npm run tunnel` is used) as a QR code to scan with the phone camera. The QR encoder is dependency-free. `/api/network` answers only the streamer's own PC, so private network addresses are never shown through the tunnel. `npm start` and `npm run tunnel` also print the phone links.
+
+## [1.5.0] - 2026-12-12
+
+_PR [#13](https://github.com/rifatcan98/sehirler-yarisiyor/pull/13)_
+
+### Added
+- **TikTok LIVE Studio support through Cloudflare Tunnel (`npm run tunnel`, `scripts/tunnel.js`):** TikTok LIVE Studio's Link source refuses `localhost`, so one command now opens a free Cloudflare quick tunnel (`https://*.trycloudflare.com`), starts the game server and prints the 9:16 links (dark, transparent, chroma). `cloudflared` is found on `PATH` (winget / Homebrew) or downloaded automatically from the official GitHub release for Windows, macOS (Intel / Apple Silicon) and Linux, with a SHA-256 check. A fixed address is supported with a named tunnel (`CLOUDFLARE_TUNNEL_TOKEN` + `PUBLIC_URL`). Ctrl+C stops the tunnel and the server together (the server still saves its state).
+- **Double-click launchers:** `TikTok-Studio-Baslat.bat` (Windows) and `TikTok-Studio-Baslat.command` (macOS) install dependencies on first run and start the tunnel.
+- **TikTok LIVE Studio link in the Streamer Panel:** When started through the tunnel, the server knows its public address (`PUBLIC_URL`, exposed as `publicUrl` in `/api/health` and `state:sync`) and the panel shows a copyable TikTok LIVE Studio link.
+
+### Security
 - **Tunnel traffic counted as the streamer's own PC (`server/security.js`):** A tunnel client (Cloudflare Tunnel, ngrok) runs on the streamer's computer, so internet requests reached the server from `127.0.0.1` and skipped the control guard: anyone with the public link could have reset the round or sent fake gifts. Requests with proxy headers (`cf-connecting-ip`, `x-forwarded-for`, ...) are no longer treated as local and need `ADMIN_TOKEN`; viewing the game through the link still works.
+
+## [1.4.0] - 2026-12-12
+
+_PR [#12](https://github.com/rifatcan98/sehirler-yarisiyor/pull/12)_
+
+### Added
+- **Admin / Test Panel at `/admin` (`public/admin.html`, `public/css/admin.css`, `public/js/admin.js`):** A full-page testing cockpit next to the broadcast. Pick any viewer (or add a `test_` viewer with a city) and act as them: comments, gifts ×1/×5/×10/×50, likes, follows and shares. Sabotage defaults to automatic targeting, exactly as on TikTok, with an optional fixed target for tests. After each action the panel explains what the server did (houses added and multipliers, who the meteor hit, shield blocks, fizzles, gifts queued during the champion screen, takeovers). Ten one-click scenarios (four-city start, close race, leadership change, meteor on the leader, shield block, team fire, golden minute, crowd join, like rain, round end + gift queue), round/timer/bot/TikTok controls with a two-click reset, a live 9:16 / 16:9 preview, the leaderboard and a filterable, pausable event log with raw JSON. Linked from the Streamer Panel ("Gelişmiş test paneli").
+- **`GET /api/players?limit=&search=` (`server/index.js`, `GameEngine.getPlayers()`):** Lists viewers and their city, newest first, with `tr-TR` case-insensitive search by username, nickname or city.
+
+### Changed
+- `captureAdminToken()` moved to `public/js/admin-token.js` so the game screen and the admin panel share it.
+
+## [1.3.0] - 2026-12-12
+
+_PR [#11](https://github.com/rifatcan98/sehirler-yarisiyor/pull/11)_
+
+### Changed
+- **9:16 fills the whole OBS frame (`public/js/stage-scaler.js`, `public/css/layout.css`):** The 9:16 TikTok view was capped at 480 px wide, so in the recommended `1080 × 1920` OBS Browser Source it filled only 44% of the frame and text was too small to read on TikTok. The 9:16 layout is now drawn on a fixed 480 × 853 stage and scaled to fit (×2.25 at 1080 × 1920, ×1.5 at 720 × 1280, also in desktop previews), keeping the same composition and safe zones. The takeover, close-race and champion overlays and the streamer drawer scale with it; phones keep the fluid layout.
+- **#1 takeover banner in 9:16 below TikTok's top bar:** It sat at the very top of the frame, under TikTok's streamer bar; it now appears just below the header, inside the safe zone.
+- The 9:16 gift strip and ticker now use the same 10 px side inset as the rest of the layout instead of touching the frame edge.
+
+### Fixed
 - **`bg=transparent` was opaque in OBS (`public/css/layout.css`, `public/js/streamer-panel.js`):** The `<html>` element kept its navy background, so the "transparent" overlay covered the whole camera scene. `<html>` now follows the transparent / chroma background mode too.
 - **Map tooltip position while the 9:16 stage is scaled (`public/js/map-renderer.js`).**
+
+## [1.2.2] - 2026-12-12
+
+_PR [#10](https://github.com/rifatcan98/sehirler-yarisiyor/pull/10)_
+
+### Fixed
 - **Server crash from a single bad WebSocket frame (`server/index.js`):** WebSocket clients had no `error` listener, so one malformed frame (for example a client frame without the mask bit, sent by any device on the same Wi-Fi or a buggy tool) killed the whole Node process in the middle of a broadcast. A faulty client now only loses its own connection; client messages are also capped at 64 KB.
 - **Clear message when the port is already in use (`server/index.js`):** Starting the game twice printed a raw `EADDRINUSE` stack trace; it now explains in Turkish that the game is probably already open and how to pick another port, then exits.
 - **`+Ev` badges far from their province in 9:16 (`public/js/map-renderer.js`):** Floating `+Ev`, sabotage and shield badges (and the keyboard-focus tooltip) were positioned as a percentage of the map wrapper, but the SVG map is letterboxed inside it. In the 9:16 OBS view a gift to İstanbul showed its badge almost 200 px above the city. Positions now follow the map's real drawing area in every layout.
 - **`GameEngine.handleSocial()` hardening (`server/game-engine.js`):** Only own reward rules (`like`, `follow`, `share`) are accepted; a type such as `__proto__` or `constructor` used to turn a city's houses into `NaN`. Not reachable through the REST API or TikTok bridge today, but the engine no longer relies on that.
+
+## [1.2.1] - 2026-12-11
+
+_PR [#9](https://github.com/rifatcan98/sehirler-yarisiyor/pull/9)_
+
+### Added
+- **GitHub Actions (`.github/workflows/pr-tests.yml`, `.github/workflows/auto-merge.yml`):** every pull request to `main` runs `npm ci` + `npm test` on Node 20, and a PR whose tests pass is squash-merged automatically.
 
 ## [1.2.0] - 2026-12-11
 

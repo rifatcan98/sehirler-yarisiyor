@@ -665,7 +665,7 @@ describe('v1.2 Persistence: exportState / importState & StateStore', () => {
         const health = await (await fetch(`${url}/api/health`)).json();
         assert.equal(health.persistence.enabled, true);
         assert.equal(health.persistence.restored, true);
-        assert.equal(health.version, '1.2.0');
+        assert.equal(health.version, JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
       } finally {
         await second.close();
       }
